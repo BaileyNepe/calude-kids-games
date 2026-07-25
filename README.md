@@ -154,14 +154,37 @@ every correct-answer flourish in every game. Prices run from 40 coins to
 ## Maths
 
 Choose what to practise on the **Maths** screen: adding, taking away, times,
-sharing (exact division only — no remainders), and fractions. Fractions are
-taught visually: a shape is shown with parts shaded, and the child picks the
-fraction that matches.
+sharing (exact division only — no remainders), fractions, decimals, percent,
+powers, and place value. Fractions are taught visually: a shape is shown with
+parts shaded, and the child picks the fraction that matches.
 
 Difficulty is either fixed (Easy / Medium / Hard) or **Just right**, which
 starts one tier below the player's best and climbs as they get answers right.
 It never drops on a wrong answer — being demoted for trying would undercut the
 whole tone.
+
+### What "harder" means, per operation
+
+Everything here is aimed at **7-10 year olds doing it in their head**, so not
+every operation gets harder by growing its numbers:
+
+- **Adding and taking away** do grow, from sums-to-20 up to six digits, and
+  must carry or borrow — otherwise a big sum is merely long, not harder.
+- **Times and sharing** stop at the **12 times table** at every tier. Beyond
+  that it stops being recall and becomes long multiplication.
+- **Percent** grows by *route*, not by size. A child of this age doesn't
+  multiply by a percentage, they halve it, take a tenth, take half of a half.
+  So the tier decides which routes are unlocked — 50% and 100% first, then
+  10%, then 25%, 75%, 20%, and finally 5%/30%/40%/60%/90% at the very top —
+  and the amount is always a multiple of ten, never above 500. Every step on
+  the way to the answer is whole, not just the answer: that's what rules out
+  "25% of 84", which is a whole answer by a method nobody at this age has.
+- **Decimals** grow to bigger tenths, then *reset* to small hundredths and
+  grow again. The difficulty in a decimal sum is the point, not the
+  magnitude, and it never goes past two places.
+- **Place value** grows the number two digits to six, and asks about a column
+  worth the size of the number — a six-digit number is never asked about
+  below the hundreds, or the extra digits are just decoration.
 
 ## Structure
 

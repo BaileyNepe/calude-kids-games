@@ -247,6 +247,81 @@ describe('the operations added for older children', () => {
     }
   });
 
+  it('only asks percentages a child of this age has a route to', () => {
+    for (let tier = 0; tier < TIERS; tier++) {
+      const config = DIFFICULTY_TIERS[tier]!;
+      for (let i = 0; i < ITERATIONS; i++) {
+        const q = generateQuestion(tier, 4, Math.random, ['percent']);
+        const [percent, amount] = q.prompt.match(/(\d+)% of (\d+)/)!.slice(1).map(Number);
+
+        // The route has to be one this tier has taught.
+        expect(config.percentages).toContain(percent!);
+        // Multiples of ten only. This is what stops "25% of 84" — a whole
+        // answer reached by a method nobody at this age has.
+        expect(amount! % 10).toBe(0);
+        expect(amount).toBeLessThanOrEqual(config.percentMaxAmount);
+      }
+    }
+  });
+
+  it('never asks a percentage that needs a calculator', () => {
+    // The regression this exists for: the amount used to be capped at 10000
+    // and the percentage drawn from a list including 15% and 90%, which
+    // produced "20% of 4355" and "90% of 6150" at the top of the ladder.
+    for (let tier = 0; tier < TIERS; tier++) {
+      for (let i = 0; i < ITERATIONS; i++) {
+        const q = generateQuestion(tier, 4, Math.random, ['percent']);
+        const amount = Number(q.prompt.match(/of (\d+)/)![1]);
+        expect(amount).toBeLessThanOrEqual(500);
+        // Every step on the way must be whole too, not just the answer: a
+        // tenth of the amount is the first move in nearly every route.
+        expect(Number.isInteger(amount / 10)).toBe(true);
+      }
+    }
+  });
+
+  it('grows the percentage ladder by route rather than by size', () => {
+    // Each tier may ask everything a child needs by then, and the amounts
+    // climb gently. What must never happen is the reverse — the top of the
+    // ladder handing out an easier question than the bottom.
+    for (let tier = 1; tier < TIERS; tier++) {
+      const here = DIFFICULTY_TIERS[tier]!;
+      const below = DIFFICULTY_TIERS[tier - 1]!;
+      expect(here.percentages.length).toBeGreaterThanOrEqual(below.percentages.length);
+      expect(here.percentMaxAmount).toBeGreaterThanOrEqual(below.percentMaxAmount);
+    }
+    // 50% is the first route taught, so it is available from the very start.
+    expect(DIFFICULTY_TIERS[0]!.percentages).toContain(50);
+  });
+
+  it('keeps decimals about the point, not the magnitude', () => {
+    for (let tier = 0; tier < TIERS; tier++) {
+      const config = DIFFICULTY_TIERS[tier]!;
+      for (let i = 0; i < ITERATIONS; i++) {
+        const q = generateQuestion(tier, 4, Math.random, ['decimal']);
+        const [left, , right] = q.prompt.split(' ');
+        for (const operand of [Number(left), Number(right)]) {
+          // "49.49 + 91.15" is a written column method, not a question you
+          // pick from four options — both sides stay inside the tier's cap.
+          expect(Math.floor(operand)).toBeLessThanOrEqual(config.decimalWholeMax);
+          expect(`${operand}`.split('.')[1]?.length ?? 0).toBeLessThanOrEqual(config.decimalPlaces);
+        }
+      }
+    }
+  });
+
+  it('reaches hundredths only after tenths have grown', () => {
+    // Hundredths are the harder idea, so they arrive with small numbers
+    // again rather than on top of the biggest tenths.
+    const firstHundredths = DIFFICULTY_TIERS.findIndex((t) => t.decimalPlaces === 2);
+    expect(firstHundredths).toBeGreaterThan(1);
+    expect(DIFFICULTY_TIERS[firstHundredths]!.decimalWholeMax).toBeLessThan(
+      DIFFICULTY_TIERS[firstHundredths - 1]!.decimalWholeMax,
+    );
+    // ...and from there they climb again, without ever reaching three places.
+    for (const tier of DIFFICULTY_TIERS) expect(tier.decimalPlaces).toBeLessThanOrEqual(2);
+  });
+
   it('squares and cubes correctly, and offers the classic wrong answer', () => {
     for (let tier = 0; tier < TIERS; tier++) {
       for (let i = 0; i < ITERATIONS; i++) {
@@ -280,6 +355,23 @@ describe('the operations added for older children', () => {
         expect(q.answer).toBe(Number(digit) * 10 ** (q.prompt.length - 1 - index));
         // The number never starts with a zero.
         expect(q.prompt.startsWith('0')).toBe(false);
+      }
+    }
+  });
+
+  it('asks about a column worth the size of the number', () => {
+    // Widening the number achieves nothing if the question keeps landing on
+    // the ones: "what is the 6 worth in 409816" is a warm-up question with
+    // six digits of decoration, and it used to come up as often as any other
+    // column at the top of the ladder.
+    for (let tier = 0; tier < TIERS; tier++) {
+      if (!DIFFICULTY_TIERS[tier]!.requiresRegrouping) continue;
+      for (let i = 0; i < ITERATIONS; i++) {
+        const q = generateQuestion(tier, 4, Math.random, ['placeValue']);
+        const width = q.prompt.length;
+        // Roughly the top half of the columns, so a six-digit number is
+        // never asked about below the hundreds.
+        expect(q.answer).toBeGreaterThanOrEqual(10 ** Math.floor((width - 1) / 2));
       }
     }
   });

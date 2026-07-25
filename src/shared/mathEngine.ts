@@ -145,6 +145,33 @@ export interface DifficultyTier {
   maxFactor: number;
   /** Denominators allowed for fraction questions. */
   denominators: number[];
+  /**
+   * Which percentages this tier may ask.
+   *
+   * A child of this age does not multiply by a percentage — they follow a
+   * route: halve it, take a tenth, half of a half. So the tier controls
+   * *which routes are unlocked*, and they arrive in the order they're
+   * taught. See PERCENT_ROUTES for what each one asks of the child.
+   */
+  percentages: number[];
+  /**
+   * The largest amount a percentage question may be about.
+   *
+   * Deliberately far below the tier's other numbers: "10% of 600" is a fair
+   * question at a tier whose addition runs to six digits, and "20% of 4355"
+   * is not a question at any age.
+   */
+  percentMaxAmount: number;
+  /** Decimal places used for decimal questions: tenths, then hundredths. */
+  decimalPlaces: 1 | 2;
+  /**
+   * Largest whole part in a decimal question.
+   *
+   * The difficulty in a decimal sum is the point, not the magnitude, so this
+   * stays small and *resets* when the tier moves from tenths to hundredths —
+   * 6.35 + 2.80 is a harder idea than 38.2 + 15.7 but a smaller number.
+   */
+  decimalWholeMax: number;
   /** Correct answers needed within a session to move up. */
   correctToAdvance: number;
   /**
@@ -166,6 +193,12 @@ export interface DifficultyTier {
  *
  * Times tables deliberately do *not* grow with the rest: they stop at 12
  * (see MAX_TIMES_TABLE) because beyond that it stops being recall.
+ *
+ * Percentages and decimals don't grow with the rest either, and for the same
+ * reason. Adding six-digit numbers is long but each column is easy; "20% of
+ * 4355" is not long, it is simply beyond a ten-year-old. Those two ladders
+ * are paced by the *idea* being asked for — which route, how many decimal
+ * places — and their numbers stay small enough to hold in your head.
  */
 export const DIFFICULTY_TIERS: readonly DifficultyTier[] = [
   {
@@ -175,6 +208,11 @@ export const DIFFICULTY_TIERS: readonly DifficultyTier[] = [
     maxResult: 10,
     maxFactor: 3,
     denominators: [2, 4],
+    // Halving, and "all of it" — the only two a child meets first.
+    percentages: [50, 100],
+    percentMaxAmount: 60,
+    decimalPlaces: 1,
+    decimalWholeMax: 5,
     correctToAdvance: 4,
     requiresRegrouping: false,
   },
@@ -185,6 +223,11 @@ export const DIFFICULTY_TIERS: readonly DifficultyTier[] = [
     maxResult: 20,
     maxFactor: 5,
     denominators: [2, 3, 4],
+    // A tenth: move the digits along one.
+    percentages: [10, 50, 100],
+    percentMaxAmount: 100,
+    decimalPlaces: 1,
+    decimalWholeMax: 9,
     correctToAdvance: 5,
     requiresRegrouping: false,
   },
@@ -196,6 +239,11 @@ export const DIFFICULTY_TIERS: readonly DifficultyTier[] = [
     maxResult: 999,
     maxFactor: 8,
     denominators: [2, 3, 4, 5],
+    // A quarter: half of a half.
+    percentages: [10, 25, 50],
+    percentMaxAmount: 200,
+    decimalPlaces: 1,
+    decimalWholeMax: 19,
     correctToAdvance: 5,
     requiresRegrouping: true,
   },
@@ -207,6 +255,11 @@ export const DIFFICULTY_TIERS: readonly DifficultyTier[] = [
     maxResult: 9999,
     maxFactor: 10,
     denominators: [2, 3, 4, 5, 6],
+    // Three quarters: a half plus a quarter.
+    percentages: [10, 25, 50, 75],
+    percentMaxAmount: 300,
+    decimalPlaces: 1,
+    decimalWholeMax: 49,
     correctToAdvance: 5,
     requiresRegrouping: true,
   },
@@ -219,6 +272,12 @@ export const DIFFICULTY_TIERS: readonly DifficultyTier[] = [
     maxResult: 9999,
     maxFactor: 12,
     denominators: [2, 3, 4, 5, 6, 8],
+    // Building from a tenth: 20% is two lots of 10%.
+    percentages: [10, 20, 25, 50, 75],
+    percentMaxAmount: 300,
+    // Hundredths start here, and the whole part resets to keep it thinkable.
+    decimalPlaces: 2,
+    decimalWholeMax: 9,
     correctToAdvance: 6,
     requiresRegrouping: true,
   },
@@ -230,6 +289,11 @@ export const DIFFICULTY_TIERS: readonly DifficultyTier[] = [
     maxResult: 99999,
     maxFactor: 12,
     denominators: [2, 3, 4, 5, 6, 8, 10],
+    // Half a tenth, and three lots of one.
+    percentages: [5, 10, 20, 25, 30, 50, 75],
+    percentMaxAmount: 400,
+    decimalPlaces: 2,
+    decimalWholeMax: 19,
     correctToAdvance: 6,
     requiresRegrouping: true,
   },
@@ -241,6 +305,13 @@ export const DIFFICULTY_TIERS: readonly DifficultyTier[] = [
     maxResult: 999999,
     maxFactor: 12,
     denominators: [2, 3, 4, 5, 6, 8, 10, 12],
+    // Every route, including the ones you reach by taking some away: 90% is
+    // the whole thing less a tenth. This is the top of Year 6, and the top
+    // of what this game should ever ask.
+    percentages: [5, 10, 20, 25, 30, 40, 50, 60, 75, 90],
+    percentMaxAmount: 500,
+    decimalPlaces: 2,
+    decimalWholeMax: 49,
     correctToAdvance: 8,
     requiresRegrouping: true,
   },
@@ -294,6 +365,11 @@ export function tierForMode(tier: number, mode: DifficultyMode): number {
 /** Greatest common divisor, for reducing fractions. */
 function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b);
+}
+
+/** Lowest common multiple, for finding an amount two rules both accept. */
+function lcm(a: number, b: number): number {
+  return (a * b) / gcd(a, b);
 }
 
 /** The digits of a number, least significant first. */
@@ -565,12 +641,13 @@ const OPERATIONS: Record<Operation, (tier: DifficultyTier, rng: () => number) =>
    * 0.30000000000000004 as the right answer.
    */
   decimal: (tier, rng) => {
-    const places = tier.requiresRegrouping ? 2 : 1;
+    const places = tier.decimalPlaces;
     const scale = 10 ** places;
     // The whole part stays small — the difficulty here is the decimal point,
-    // not the magnitude, and "1234.56 + 8765.43" is just noise.
-    const wholeMax = tier.requiresRegrouping ? Math.min(tier.maxOperand, 99) : 9;
-    const cap = wholeMax * scale + (scale - 1);
+    // not the magnitude, and "1234.56 + 8765.43" is just noise. It climbs
+    // with the tier and resets when hundredths arrive, so the ladder is one
+    // of ideas rather than digits.
+    const cap = tier.decimalWholeMax * scale + (scale - 1);
 
     let a = randomInt(1, cap, rng);
     let b = randomInt(1, cap, rng);
@@ -596,25 +673,31 @@ const OPERATIONS: Record<Operation, (tier: DifficultyTier, rng: () => number) =>
   /**
    * A percentage of an amount.
    *
-   * The amount is always a multiple of whatever makes the answer whole, so
-   * "15% of 240" is fair game but nothing ever lands on a fraction of a
-   * unit. Distractors include the amount's 10% and 50%, which is what a
-   * child lands on when they reach for the easy percentage instead.
+   * Which percentages may be asked comes from the tier (see `percentages`),
+   * because at this age a percentage is a route rather than a sum. What this
+   * generator has to guarantee is that the *amount* suits the route: the
+   * answer must be whole, and so must every step on the way to it.
+   *
+   * Multiples of ten alone aren't enough — 25% of 90 is 22.5. Multiples of
+   * whatever makes the answer whole aren't enough either — that permits 25%
+   * of 84, which is a whole answer arrived at by a route no child of this
+   * age has. So the amount is a multiple of both, and every question is one
+   * a child can walk through out loud.
    */
   percent: (tier, rng) => {
-    const friendly = tier.requiresRegrouping
-      ? [5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90]
-      : [10, 25, 50, 100];
-    const percent = friendly[randomInt(0, friendly.length - 1, rng)]!;
+    const percentages = tier.percentages;
+    const percent = percentages[randomInt(0, percentages.length - 1, rng)]!;
 
-    // Whatever percentage was picked, this step keeps the answer a whole
-    // number: 15% needs multiples of 20, 25% needs multiples of 4.
-    const step = 100 / gcd(percent, 100);
-    // Floored at 100 so the gentle tiers still ask about a sensible amount.
-    // "25% of 4" is a stranger question than "25% of 60", not an easier one.
-    const ceiling = Math.min(Math.max(tier.maxResult, 100), 10000);
-    const maxSteps = Math.max(1, Math.floor(ceiling / step));
-    const amount = randomInt(1, maxSteps, rng) * step;
+    // 5% needs multiples of 20, 25% needs multiples of 4, 20% multiples of 5.
+    const whole = 100 / gcd(percent, 100);
+    // ...and combined with tens, so the tenth-and-halve routes stay clean.
+    const unit = lcm(whole, 10);
+
+    const maxUnits = Math.max(1, Math.floor(tier.percentMaxAmount / unit));
+    // Floored well above the smallest legal amount, or the top of the ladder
+    // keeps dealing "10% of 20" — a warm-up question wearing a Legend badge.
+    const minUnits = Math.max(1, Math.ceil(maxUnits / 3));
+    const amount = randomInt(minUnits, maxUnits, rng) * unit;
     const answer = (amount * percent) / 100;
 
     return {
@@ -622,9 +705,20 @@ const OPERATIONS: Record<Operation, (tier: DifficultyTier, rng: () => number) =>
       answer,
       operands: [amount, percent],
       instruction: 'How much is that?',
-      distractorHints: [amount / 10, amount / 2, (amount * percent) / 1000].filter(
-        (n) => Number.isInteger(n) && n >= 0,
-      ),
+      // The wrong turns, in the order a child takes them: reaching for the
+      // easy percentage instead (a tenth, a half), stopping at the part they
+      // worked out rather than the part they were asked for (75% is found by
+      // way of 25%), and losing a place value while dividing by 100.
+      distractorHints: [
+        amount / 10,
+        amount / 2,
+        amount - answer,
+        answer * 10,
+        answer / 10,
+        (amount * percent) / 1000,
+        // Zero is dropped rather than merely allowed: at 100% the "stopped
+        // early" mistake computes to it, and nobody is tempted by nothing.
+      ].filter((n) => Number.isInteger(n) && n > 0),
     };
   },
 
@@ -670,12 +764,19 @@ const OPERATIONS: Record<Operation, (tier: DifficultyTier, rng: () => number) =>
     const digits: number[] = [];
     for (let i = 0; i < width; i++) digits.push(randomInt(i === 0 ? 1 : 0, 9, rng));
 
+    // Which column to ask about. Past the gentle tiers this skips the small
+    // end of the number, because widening the number does nothing if the
+    // question lands on the ones: "what is the 6 worth in 409816" is a
+    // six-digit number asking a six-year-old's question, and it was coming
+    // up as often as any other column.
+    const minPlace = tier.requiresRegrouping ? Math.floor((width - 1) / 2) : 0;
+
     // The column being asked about is then forced to a digit that appears
     // nowhere else. Without this the question can be unanswerable: "what is
     // the 5 worth in 55352" has three different right answers, and the child
     // gets marked wrong for picking one of the other two. Six digits can
     // never use up 1-9, so there is always a free one.
-    const index = randomInt(0, width - 1, rng);
+    const index = randomInt(0, width - 1 - minPlace, rng);
     const used = new Set(digits.filter((_, i) => i !== index));
     const free = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((d) => !used.has(d));
     const digit = free[randomInt(0, free.length - 1, rng)]!;
