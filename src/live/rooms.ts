@@ -56,8 +56,8 @@ export class Rooms {
       const moved = here.filter((g) => g.player && g.moved);
       if (!moved.length) continue;
       for (const g of here) {
-        const list = moved.filter((m) => m !== g).map(({ player: p }): [number, number, number, number] => [p!.id, p!.x, p!.z, p!.turn]);
-        if (g.player && list.length) g.tell({ t: 'at', list });
+        const list = moved.filter((m) => m.sees(g)).map(({ player: p }): [number, number, number, number] => [p!.id, p!.x, p!.z, p!.turn]);
+        if (list.length) g.tell({ t: 'at', list });
       }
       for (const m of moved) m.moved = false;
     }
@@ -89,8 +89,12 @@ class Visitor implements Guest {
     this.line.send(JSON.stringify(message));
   }
 
+  sees(other: Visitor): boolean {
+    return other !== this && !!this.player && !!other.player && this.player.house === other.player.house;
+  }
+
   private others(): Visitor[] {
-    return ([...(this.room?.guests ?? [])] as Visitor[]).filter((g) => g !== this && g.player);
+    return ([...(this.room?.guests ?? [])] as Visitor[]).filter((g) => this.sees(g));
   }
 
   private spread(message: FromServer): void {
@@ -111,6 +115,7 @@ class Visitor implements Guest {
     if (said.t === 'hi') {
       this.room ??= this.rooms.seat(this);
       const { t: _, ...card } = said;
+      if (this.player && this.player.house !== card.house) this.hide();
       this.player = { ...card, id: this.id, name: this.name };
       this.tell({ t: 'room', me: { id: this.id, name: this.name }, all: this.others().map((g) => g.player!) });
       this.spread({ t: 'in', player: this.player });

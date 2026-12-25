@@ -73,8 +73,15 @@ export async function loadPlaces(): Promise<void> {
   const tone = { h: 0, s: 0, l: 0 };
   const skinned: THREE.SkinnedMesh[] = [];
   file.scene.traverse((o) => o instanceof THREE.SkinnedMesh && skinned.push(o));
+  file.scene.updateMatrixWorld(true);
   for (const old of skinned) {
-    const plain = new THREE.Mesh(old.geometry, old.material);
+    const shape = old.geometry.clone();
+    const { count } = shape.getAttribute('position');
+    const rest = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+    const spot = new THREE.Vector3();
+    for (let i = 0; i < count; i++) rest.setXYZ(i, ...old.getVertexPosition(i, spot).toArray());
+    shape.setAttribute('position', rest);
+    const plain = new THREE.Mesh(shape, old.material);
     plain.name = old.name;
     old.parent!.add(plain);
     old.removeFromParent();

@@ -108,6 +108,19 @@ Finishing a game pays coins and rolls for one of 152 cats.
 Coins and cats from the first version are copied over the first time the new game opens.
 The old save is only ever read, never changed.
 
+## The houses
+
+Every house on the island opens into its own room.
+
+| House | Inside |
+| --- | --- |
+| Potion cottage (purple roof) | The cauldron, which starts Magic Potion |
+| Cat house (red roof) | Your cats, napping or wandering, and the cat book |
+| Dressing room (teal roof) | A mirror that opens the clothes shop, and outfits on show |
+
+`src/island/indoors.ts` lists the furniture, walls and doors of each room, and `src/island/room.ts` draws them.
+The island and the rooms share their walking, cats and other players through `src/island/walk.ts`.
+
 ## Levels
 
 There are 15 levels, and each one is a place.
@@ -131,6 +144,7 @@ Topics nobody has touched are picked by age and level.
 
 Up to 8 players share an island.
 They see each other's character, clothes, cat, position, emotes and dances, and can pet each other's cats.
+Players inside a house are only seen by others in the same house.
 
 - There is no text, no accounts and nothing is stored.
 - The server gives each player a nickname such as "Sparkly Otter".
@@ -163,7 +177,7 @@ src/
 │   └── dash/       rules.ts is the rules, dash.ts the 3D world
 ├── live/           Messages, rooms and the client for other players   (unit tested)
 ├── server/         The web server
-├── island/         The harbour, plus the stage for prizes and characters
+├── island/         The harbour and its houses, plus the stage for prizes and characters
 ├── art/            Loads and recolours the models in public/art
 ├── engine/         Rendering loop, input, sound, particles
 ├── ui/             React screens drawn over the 3D canvas

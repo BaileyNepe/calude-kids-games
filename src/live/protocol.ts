@@ -1,6 +1,7 @@
 import type { Move } from '../art/people';
 import { LOOKS } from '../art/looks';
 import { knownWear, type Wear } from '../art/wear';
+import { HOUSES, type House } from '../island/land';
 import { getCat } from '../save/cats';
 
 export const LIVE_PATH = '/live';
@@ -41,6 +42,7 @@ export interface Card extends Spot {
   who: string;
   wear: Wear;
   cat: string;
+  house?: House;
 }
 
 export interface Player extends Card {
@@ -84,6 +86,8 @@ export function readMessage(text: string): FromPlayer | null {
   if (said.t === 'at') return { t: 'at', ...spot };
   if (said.t !== 'hi') return null;
   const { who, cat } = said;
+  const house = HOUSES.find((h) => h.id === said.house)?.id;
+  if (said.house !== undefined && !house) return null;
   if (typeof who !== 'string' || !LOOKS.some((l) => l.id === who) || typeof cat !== 'string' || !getCat(cat)) return null;
-  return { t: 'hi', ...spot, who, cat, wear: knownWear(said.wear) };
+  return { t: 'hi', ...spot, who, cat, wear: knownWear(said.wear), ...(house && { house }) };
 }

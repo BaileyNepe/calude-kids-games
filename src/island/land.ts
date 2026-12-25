@@ -18,10 +18,11 @@ export interface Box {
   w: number;
   d: number;
 }
-export const HOUSES: Box[] = [
-  { ...COTTAGE, w: 4.6, d: 4.6 },
-  { x: 2.2, z: -12.6, turn: -0.12, w: 4.6, d: 6.6 },
-  { x: 14, z: -5.6, turn: -0.75, w: 4.6, d: 4.6 },
+export type House = 'cottage' | 'cathouse' | 'dressing';
+export const HOUSES: (Box & { id: House })[] = [
+  { id: 'cottage', ...COTTAGE, w: 4.6, d: 4.6 },
+  { id: 'cathouse', x: 2.2, z: -12.6, turn: -0.12, w: 4.6, d: 6.6 },
+  { id: 'dressing', x: 14, z: -5.6, turn: -0.75, w: 4.6, d: 4.6 },
 ];
 export const LIGHTHOUSE = { x: 19.5, z: 5.5, r: 1.9 };
 export const STALLS: Box[] = [
@@ -79,3 +80,22 @@ export function canStand(x: number, z: number): boolean {
   if (onJetty(x, z, -0.22)) return true;
   return height(x, z) > 0.07 && !built(x, z, 0.32);
 }
+
+export function outside(box: Box, x: number, z: number): { x: number; z: number } {
+  const [c, s] = [Math.cos(box.turn), Math.sin(box.turn)];
+  return { x: box.x + x * c + z * s, z: box.z - x * s + z * c };
+}
+
+export interface Floor {
+  stand(x: number, z: number): boolean;
+  height(x: number, z: number): number;
+  follow(x: number, z: number): boolean;
+  roam(x: number, z: number): boolean;
+}
+
+export const ISLAND: Floor = {
+  stand: canStand,
+  height: ground,
+  follow: (x, z) => canStand(x, z) && inland(x, z) > 0.9,
+  roam: (x, z) => canStand(x, z) && inland(x, z) > 4,
+};

@@ -18,12 +18,12 @@ export function App({ game }: { game: Game }): ReactNode {
     <>
       <div className={`cover ${covered ? 'on' : ''}`} />
       {screen.name === 'loading' && <Loading done={screen.done} failed={screen.failed} onRetry={() => void game.start()} />}
-      <main className={`screen ${screen.name}`} inert={covered}>
+      <main className={`screen ${screen.name === 'house' ? 'harbour' : screen.name}`} inert={covered}>
         {screen.name === 'title' && <Title game={game} />}
         {screen.name === 'character' && <CharacterScreen game={game} />}
         {screen.name === 'age' && <AgeScreen game={game} />}
         {screen.name === 'first-cat' && <FirstCatScreen game={game} />}
-        {screen.name === 'harbour' && <IslandScreen world={screen.world} game={game} />}
+        {(screen.name === 'harbour' || screen.name === 'house') && <IslandScreen world={screen.world} game={game} />}
         {screen.name === 'shop' && <ShopScreen world={screen.world} game={game} />}
         {screen.name === 'dive' && <DiveScreen world={screen.world} save={game.save} onLeave={leave('dive')} />}
         {screen.name === 'potion' && <PotionScreen world={screen.world} save={game.save} onLeave={leave('potion')} />}

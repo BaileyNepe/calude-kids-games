@@ -28,7 +28,7 @@ describe('messages from players', () => {
 
   it.each([
     ['not json'], ['null'], ['[]'], ['{"t":"say","text":"hello"}'], ['{"t":"do","act":"hello there"}'], ['{"t":"pet","id":"1"}'],
-    [JSON.stringify({ ...card, who: 'nobody' })], [JSON.stringify({ ...card, cat: 'my phone number' })], [JSON.stringify({ ...card, x: 1e9 })], ['{"t":"at","x":null,"z":0,"turn":0}'],
+    [JSON.stringify({ ...card, who: 'nobody' })], [JSON.stringify({ ...card, cat: 'my phone number' })], [JSON.stringify({ ...card, x: 1e9 })], [JSON.stringify({ ...card, house: 'my address' })], ['{"t":"at","x":null,"z":0,"turn":0}'],
   ])('ignores %s', (text) => expect(readMessage(text)).toBeNull());
 
   it('accepts every emote and dance', () => {
@@ -107,5 +107,21 @@ describe('rooms', () => {
     for (let i = 0; i < 60; i++) bad.guest.hear('{"t":"do","act":"wave"}');
     expect(good.closed()).toBe(false);
     expect(bad.closed()).toBe(true);
+  });
+
+  it('shows you only the players in the same house', () => {
+    const { rooms, come } = house();
+    const [a, b] = [come(), come()];
+    a.heard.length = b.heard.length = 0;
+    b.guest.hear(JSON.stringify({ ...card, house: 'cathouse' }));
+    expect(a.heard).toEqual([{ t: 'out', id: 2 }]);
+    expect(b.heard).toMatchObject([{ t: 'room', all: [] }]);
+    a.guest.hear('{"t":"at","x":3,"z":4,"turn":1}');
+    a.guest.hear('{"t":"do","act":"wave"}');
+    rooms.tick();
+    expect(b.heard).toHaveLength(1);
+    a.guest.hear(JSON.stringify({ ...card, house: 'cathouse' }));
+    expect(b.heard[1]).toMatchObject({ t: 'in', player: { id: 1, house: 'cathouse' } });
+    expect(a.heard.at(-1)).toMatchObject({ t: 'room', all: [{ id: 2 }] });
   });
 });

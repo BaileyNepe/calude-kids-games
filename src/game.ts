@@ -9,9 +9,12 @@ import { GATES } from './games/dash/rules';
 import { Dive } from './games/dive/dive';
 import { Potion } from './games/potion/potion';
 import { BREW } from './games/potion/recipes';
-import { Harbour, type Door } from './island/harbour';
+import { Harbour } from './island/harbour';
+import type { House } from './island/land';
 import { Podium } from './island/podium';
+import { Room } from './island/room';
 import { themeFor, type Theme } from './island/themes';
+import type { Door, Walk } from './island/walk';
 import { Live } from './live/live';
 import { CAT_CATALOG, getCat, type Cat, type RewardResult } from './save/cats';
 import { FIRST_CATS, SaveBox, type GameName } from './save/save';
@@ -33,6 +36,7 @@ export type Screen =
   | { name: 'age'; world: Podium }
   | { name: 'first-cat'; world: Podium }
   | { name: 'harbour'; world: Harbour }
+  | { name: 'house'; world: Room }
   | { name: 'shop'; world: Podium }
   | { name: 'dive'; world: Dive }
   | { name: 'potion'; world: Potion }
@@ -108,13 +112,39 @@ export class Game {
     this.moving = false;
   }
 
-  private harbour(from?: Door): Harbour {
+  private get cards(): Cat[] {
     const { buddy, cats } = this.save.get();
     const order = [buddy, ...[...cats].reverse().filter((id) => id !== buddy)];
-    const cards = order.flatMap((id) => (id ? (getCat(id) ?? []) : []));
-    const world = new Harbour(this.stage, this.look, cards, this.theme, from);
-    world.onEnter = (door) => void (door === 'shop' ? this.shop() : this.play(door));
+    return order.flatMap((id) => (id ? (getCat(id) ?? []) : []));
+  }
+
+  private get walking(): Walk | null {
+    const now = this.screen.get();
+    return now.name === 'harbour' || now.name === 'house' ? now.world : null;
+  }
+
+  private harbour(from?: Door): Harbour {
+    const world = new Harbour(this.stage, this.look, this.cards, this.theme, from);
+    world.onEnter = (door) => this.enter(door);
     return world;
+  }
+
+  private enter(door: Door): void {
+    if (door === 'shop') return void this.shop();
+    if (door === 'album') return this.open('cats');
+    if (door === 'cottage' || door === 'cathouse' || door === 'dressing') return void this.visit(door);
+    const now = this.screen.get();
+    if (door === 'out') return void this.home(now.name === 'house' ? now.world.house : undefined);
+    void this.play(door);
+  }
+
+  visit(house: House): Promise<void> {
+    sound.play('tap');
+    return this.go(() => {
+      const world = new Room(this.stage, this.look, this.cards, this.theme, this.save.get().level, house);
+      world.onEnter = (door) => this.enter(door);
+      return { name: 'house', world };
+    });
   }
 
   begin(): void {
@@ -128,9 +158,10 @@ export class Game {
 
   private meet(): void {
     const now = this.screen.get();
+    const { walking } = this;
     const { others, character, wear } = this.save.get();
-    if (now.name !== 'harbour' || !others) return;
-    this.live.enter({ who: character ?? LOOKS[0]!.id, wear, cat: this.buddy.id, ...now.world.spot }, now.world.join(this.live));
+    if (!walking || !others) return;
+    this.live.enter({ who: character ?? LOOKS[0]!.id, wear, cat: this.buddy.id, ...(now.name === 'house' && { house: now.world.house }), ...walking.spot }, walking.join(this.live));
   }
 
   pickCharacter(): Promise<void> {
@@ -228,8 +259,7 @@ export class Game {
   open(panel: Panel): void {
     sound.play(panel ? 'tap' : 'pop');
     this.panel.set(panel);
-    const now = this.screen.get();
-    if (now.name === 'harbour') now.world.input.enabled = panel === null;
+    if (this.walking) this.walking.input.enabled = panel === null;
   }
 
   travel(place: number): void {
@@ -238,16 +268,16 @@ export class Game {
   }
 
   refresh(): void {
-    void this.home();
+    const now = this.screen.get();
+    void (now.name === 'house' ? this.visit(now.world.house) : this.home());
   }
 
   setOthers(on: boolean): void {
     this.save.change({ others: on });
-    const now = this.screen.get();
     if (on) this.meet();
     else {
       this.live.stop();
-      if (now.name === 'harbour') now.world.part();
+      this.walking?.part();
     }
     sound.play('tap');
   }

@@ -7,7 +7,7 @@ import { erase, writing } from '../engine/writing';
 import type { Player, Spot } from '../live/protocol';
 import { getCat } from '../save/cats';
 import { Acting } from './acting';
-import { ground } from './land';
+import type { Floor } from './land';
 import { Stroller } from './stroller';
 
 class Visitor {
@@ -22,13 +22,14 @@ class Visitor {
   constructor(
     readonly player: Player,
     readonly goal: Spot,
+    private readonly floor: Floor,
   ) {
     const { x, z, turn } = goal;
     this.person = new Person(dressed(LOOKS.find((l) => l.id === player.who)!, player.wear));
     this.acting = new Acting(this.person);
-    this.at = new THREE.Vector3(x, ground(x, z), z);
+    this.at = new THREE.Vector3(x, floor.height(x, z), z);
     this.turn = turn;
-    this.stroller = new Stroller(getCat(player.cat)!, x - 0.7, z - 0.7, 0);
+    this.stroller = new Stroller(getCat(player.cat)!, floor, x - 0.7, z - 0.7, 0);
     this.tag = writing(player.name, 0.21);
     this.tag.center.set(0.5, 0);
     this.tag.position.y = 1.95;
@@ -47,7 +48,8 @@ class Visitor {
     }
     this.pace = damp(this.pace, step / Math.max(dt, 0.001), 12, dt);
     const walking = this.pace > 0.45;
-    this.at.y = gap > 9 ? ground(this.at.x, this.at.z) : damp(this.at.y, ground(this.at.x, this.at.z), 16, dt);
+    const y = this.floor.height(this.at.x, this.at.z);
+    this.at.y = gap > 9 ? y : damp(this.at.y, y, 16, dt);
     this.turn = dampAngle(this.turn, walking && gap > 0.15 ? Math.atan2(dx, dz) : this.goal.turn, 10, dt);
     if (!this.acting.update(dt, walking)) this.person.play(this.pace > 2.4 ? 'jog' : walking ? 'walk' : 'idle', 0.18);
     this.person.object.position.copy(this.at);
@@ -71,6 +73,8 @@ export class Others {
   private readonly sight = new THREE.Frustum();
   private readonly lens = new THREE.Matrix4();
   private readonly around = new THREE.Sphere();
+
+  constructor(private readonly floor: Floor) {}
 
   room(all: Player[]): void {
     for (const id of [...this.here.keys()]) this.remove(id);
@@ -104,7 +108,7 @@ export class Others {
   update(dt: number, camera: THREE.Camera): void {
     const next = this.waiting.shift();
     if (next) {
-      const visitor = new Visitor(next, { x: next.x, z: next.z, turn: next.turn });
+      const visitor = new Visitor(next, { x: next.x, z: next.z, turn: next.turn }, this.floor);
       this.here.set(next.id, visitor);
       this.object.add(visitor.person.object, visitor.stroller.cat.object);
     }

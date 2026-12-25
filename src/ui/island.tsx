@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useCell } from '../engine/cell';
 import type { Game } from '../game';
-import type { Door, Harbour } from '../island/harbour';
+import type { Door, Walk } from '../island/walk';
 import { ACTS } from '../live/protocol';
 import { isFocused, topicsOn } from '../maths/learner';
 import { collectionProgress, getCat } from '../save/cats';
@@ -14,9 +14,14 @@ const PLACES: Record<Door, { name: string; go: string }> = {
   potion: { name: 'Magic Potion', go: 'Brew a potion' },
   dash: { name: 'Dolphin Dash', go: 'Ride a dolphin' },
   shop: { name: 'Clothes shop', go: 'Look at the clothes' },
+  cottage: { name: 'Potion cottage', go: 'Go inside' },
+  cathouse: { name: 'Cat house', go: 'Go inside' },
+  dressing: { name: 'Dressing room', go: 'Go inside' },
+  album: { name: 'Cat book', go: 'See all your cats' },
+  out: { name: 'Outside', go: 'Go outside' },
 };
 
-function Acts({ world, game }: { world: Harbour; game: Game }): ReactNode {
+function Acts({ world, game }: { world: Walk; game: Game }): ReactNode {
   const { me, others } = useCell(game.live.view);
   const [open, setOpen] = useState(false);
   const pick = (id: string): void => {
@@ -41,7 +46,7 @@ function Acts({ world, game }: { world: Harbour; game: Game }): ReactNode {
   );
 }
 
-function Signs({ world }: { world: Harbour }): ReactNode {
+function Signs({ world }: { world: Walk }): ReactNode {
   const nodes = useRef(new Map<Door, HTMLButtonElement>());
   useEffect(() => {
     let id = 0;
@@ -71,7 +76,7 @@ function Signs({ world }: { world: Harbour }): ReactNode {
   );
 }
 
-export function IslandScreen({ world, game }: { world: Harbour; game: Game }): ReactNode {
+export function IslandScreen({ world, game }: { world: Walk; game: Game }): ReactNode {
   const { near, talk, cat, owner, news } = useCell(world.view);
   const { others } = useCell(game.live.view);
   const save = useCell(game.save);

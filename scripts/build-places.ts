@@ -19,6 +19,7 @@ const PICKED = [
   'Book_Stack_1', 'Book_Stack_2', 'BookStand', 'BookGroup_Medium_1', 'BookGroup_Small_1', 'Candle_1', 'CandleStick_Triple', 'Table_Large', 'Workbench', 'Stool', 'Barrel', 'Barrel_Apples',
   'Crate_Wooden', 'Chest_Wood', 'Coin', 'Coin_Pile', 'Key_Gold', 'Lantern_Wall', 'Mug', 'Rope_1', 'Scroll_1', 'Stall_Cart_Empty', 'Stall_Empty', 'FarmCrate_Apple', 'FarmCrate_Carrot',
   'Vase_2', 'Vase_4', 'Bucket_Wooden_1', 'Bench', 'Chalice',
+  'Bed_Twin1', 'Bed_Twin2', 'Nightstand_Shelf', 'CandleStick_Stand', 'Banner_1_Cloth', 'FarmCrate_Empty', 'Pot_1', 'BookGroup_Medium_2',
 ];
 const DYED: Record<string, [number, number]> = { RoundTiles: [222, 20], Plaster: [240, 7], Banner: [240, 8] };
 const BRIGHTER: Record<string, [number, number]> = { WoodTrim: [1.55, 1.2], Trim_Furniture: [1.5, 1.2], RockTrim: [1.45, 0.9], Brick: [1.35, 1], Trim_Metal: [1.25, 1.1] };

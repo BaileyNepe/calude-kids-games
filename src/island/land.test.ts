@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { canStand, COTTAGE, ground, height, JETTY, PATHS, SUB_SPOT } from './land';
+import { DOOR_REACH, doorstep, floorOf, INDOORS } from './indoors';
+import { canStand, COTTAGE, ground, height, HOUSES, inland, JETTY, outside, PATHS, SUB_SPOT } from './land';
+
+function reachable(from: { x: number; z: number }, stand: (x: number, z: number) => boolean, step = 0.2): (x: number, z: number, near: number) => boolean {
+  const seen = new Set<string>();
+  const spots: [number, number][] = [[Math.round(from.x / step), Math.round(from.z / step)]];
+  for (let i = 0; i < spots.length; i++) {
+    const [a, b] = spots[i]!;
+    for (const [c, d] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]] as [number, number][]) {
+      if (seen.has(`${c},${d}`) || !stand(c * step, d * step)) continue;
+      seen.add(`${c},${d}`);
+      spots.push([c, d]);
+    }
+  }
+  return (x, z, near) => spots.some(([a, b]) => Math.hypot(a * step - x, b * step - z) < near);
+}
 
 describe('the island', () => {
   it('lets you walk every path from end to end', () => {
@@ -26,5 +41,27 @@ describe('the island', () => {
     expect(height(SUB_SPOT.x, SUB_SPOT.z)).toBeLessThan(-1);
     expect(canStand(0, 40)).toBe(false);
     expect(canStand(COTTAGE.x, COTTAGE.z)).toBe(false);
+  });
+});
+
+describe('the houses', () => {
+  it('each have a front door you can walk to', () => {
+    const near = reachable({ x: 0, z: 5 }, (x, z) => canStand(x, z) && inland(x, z) > 0, 0.4);
+    for (const house of HOUSES) {
+      const step = outside(house, -1, house.d / 2 + 0.6);
+      expect(near(step.x, step.z, 0.6), house.id).toBe(true);
+    }
+  });
+
+  it.each(HOUSES.map(({ id }) => id))('%s has room to walk to everything', (id) => {
+    const indoors = INDOORS[id];
+    const { stand } = floorOf(indoors);
+    const step = doorstep(indoors);
+    expect(stand(step.x, step.z + 1.15)).toBe(true);
+    const near = reachable({ x: step.x, z: step.z + 1.15 }, stand);
+    expect(near(step.x, step.z, DOOR_REACH)).toBe(true);
+    expect(near(indoors.main.x, indoors.main.z, indoors.main.reach - 0.3)).toBe(true);
+    for (const { x, z } of indoors.beds) expect(near(x, z, 1.4), `cat at ${x}, ${z}`).toBe(true);
+    expect(Math.hypot(indoors.main.x - step.x, indoors.main.z - step.z - 1.15)).toBeGreaterThan(indoors.main.reach);
   });
 });
