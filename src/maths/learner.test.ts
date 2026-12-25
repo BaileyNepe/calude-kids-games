@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../engine/math';
-import { isFocused, isOn, newLearner, nextSkill, onlyTopic, pitch, recordAnswer, recordFor, setTopics, startLevel, topicsOn } from './learner';
+import { holdAt, isFocused, isLittle, isOn, newLearner, nextSkill, onlyTopic, pitch, placeAt, recordAnswer, recordFor, setTopics, STAGES, startLevel, topicsOn, type Learner } from './learner';
 import { SKILLS, skillById } from './skills';
 
 const NOW = 1_800_000_000_000;
@@ -60,7 +60,7 @@ describe('choosing topics', () => {
     const learner = newLearner(9);
     expect(isOn(learner, 'times')).toBe(true);
     expect(isOn(learner, 'equations')).toBe(false);
-    expect(isOn({ ...learner, age: 12 }, 'equations')).toBe(true);
+    expect(isOn(newLearner(12), 'equations')).toBe(true);
     expect(isFocused(learner)).toBe(false);
   });
 
@@ -78,25 +78,63 @@ describe('choosing topics', () => {
   });
 });
 
-describe('playing at a higher level', () => {
-  const at = (rung: number) => ({ ...newLearner(9), rung });
+describe('questions that fit the child', () => {
+  const answerMany = (start: Learner, correct: boolean, times: number): Learner => {
+    const rng = makeRng(4);
+    let learner = start;
+    for (let i = 0; i < times; i++) learner = recordAnswer(learner, nextSkill(learner, NOW + i, rng), correct, NOW + i);
+    return learner;
+  };
 
-  it('asks harder questions more often, never easier ones', () => {
-    const hard = (rung: number): number => {
-      const rng = makeRng(5);
-      const learner = at(rung);
-      const { level } = recordFor(learner, 'times');
-      const got = Array.from({ length: 400 }, () => pitch(learner, 'times', rng));
-      expect(got.every((l) => l >= level && l <= 3)).toBe(true);
-      return got.filter((l) => l > level).length;
-    };
-    expect(hard(1)).toBe(0);
-    expect(hard(3)).toBeGreaterThan(20);
+  it.each(STAGES)('has at least four topics ready at age %i, none of them too old', (stage) => {
+    const learner = newLearner(stage);
+    const on = topicsOn(learner);
+    expect(on.length).toBeGreaterThanOrEqual(4);
+    for (const id of on) expect(skillById(id).ages[pitch(learner, id) - 1]).toBeLessThanOrEqual(stage);
   });
 
-  it('brings in older topics, but leaves switched off topics off', () => {
-    expect(topicsOn(at(10)).length).toBeGreaterThan(topicsOn(at(1)).length);
-    expect(isOn(setTopics(at(1), ['times'], false), 'times')).toBe(false);
-    expect(isOn({ ...setTopics(at(1), ['times'], false), rung: 15 }, 'times')).toBe(false);
+  it('retires counting once a child has outgrown it', () => {
+    expect(isOn(newLearner(5), 'count')).toBe(true);
+    expect(isOn(newLearner(12), 'count')).toBe(false);
+    expect(isLittle(newLearner(7))).toBe(true);
+    expect(isLittle(newLearner(8))).toBe(false);
+  });
+
+  it('climbs with right answers and eases off with wrong ones', () => {
+    expect(answerMany(newLearner(9), true, 40).stage).toBeGreaterThan(9);
+    expect(answerMany(newLearner(9), false, 12).stage).toBeLessThan(9);
+    expect(answerMany(newLearner(14), true, 200).stage).toBe(14);
+    expect(answerMany(newLearner(5), false, 200).stage).toBe(5);
+  });
+
+  it('does not climb on questions that are far too easy', () => {
+    let learner = newLearner(13);
+    for (let i = 0; i < 60; i++) learner = recordAnswer(learner, 'add-sub', true, NOW + i);
+    expect(learner.stage).toBe(13);
+  });
+
+  it('holds still when a grown-up picks the level', () => {
+    const held = holdAt(newLearner(11), 7);
+    const after = answerMany(held, true, 60);
+    expect(after).toMatchObject({ stage: 11, fixed: 7, form: 0 });
+    for (const id of topicsOn(after)) expect(skillById(id).ages[pitch(after, id) - 1]).toBeLessThanOrEqual(7);
+    expect(holdAt(after, null).fixed).toBeNull();
+  });
+
+  it('starts every topic again at the level that was found, and keeps the history', () => {
+    const before = answerMany(newLearner(13), true, 60);
+    const after = placeAt(before, 9);
+    expect(after).toMatchObject({ stage: 9, form: 0, fixed: null });
+    for (const [id, record] of Object.entries(after.skills)) {
+      expect(record.level).toBe(startLevel(id, 9));
+      expect(record.seen).toBe(before.skills[id]!.seen);
+    }
+  });
+
+  it('never runs out of topics when the ones left on are outgrown', () => {
+    const olds = topicsOn(newLearner(9)).filter((id) => id !== 'two-digit');
+    const learner = setTopics(newLearner(9), olds, false);
+    expect(topicsOn(learner)).toEqual(['two-digit']);
+    expect(topicsOn(placeAt(learner, 13)).length).toBeGreaterThan(4);
   });
 });

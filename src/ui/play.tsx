@@ -10,11 +10,13 @@ import { Icon } from './icons';
 import { Maths } from './maths';
 import { read } from '../maths/words';
 import { Ask, Button, Pad, ReadButton, Sorter, Steps, useReadAloud } from './parts';
+import type { Question } from '../maths/types';
+import { Picture, showsWithHint, showsWithQuestion } from './picture';
 import { QuestionCard } from './question';
 
 const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 
-export function Leave({ onLeave }: { onLeave: () => void }): ReactNode {
+export function Leave({ onLeave, warning = 'You need to finish to bring home the coins and a cat.' }: { onLeave: () => void; warning?: string }): ReactNode {
   const [asking, setAsking] = useState(false);
   return (
     <>
@@ -23,7 +25,7 @@ export function Leave({ onLeave }: { onLeave: () => void }): ReactNode {
         <div className="veil">
           <section className="card small" role="alertdialog" aria-label="Leave this game?">
             <h2>Head back now?</h2>
-            <p>You need to finish to bring home the coins and a cat.</p>
+            <p>{warning}</p>
             <footer>
               <Button onClick={onLeave}>Go back</Button>
               <Button tone="coral" big onClick={() => setAsking(false)}>Keep playing</Button>
@@ -48,9 +50,11 @@ interface OrderProps {
   onHint: () => void;
   done: boolean;
   answer?: string;
+  question?: Question;
 }
 
-export function Order({ title, text, how, message, right, hint, steps, hinted, misses, onHint, done, answer }: OrderProps): ReactNode {
+export function Order({ title, text, how, message, right, hint, steps, hinted, misses, onHint, done, answer, question }: OrderProps): ReactNode {
+  const picture = question && (showsWithQuestion(question) || (showsWithHint(question) && (hinted || misses > 0))) ? question.picture : undefined;
   return (
     <section className="card order" aria-label="What to do">
       <div className="order-top">
@@ -59,6 +63,7 @@ export function Order({ title, text, how, message, right, hint, steps, hinted, m
         <ReadButton text={text} />
       </div>
       <Ask reading={read(text)} />
+      {picture && !answer && <div className="picture"><Picture picture={picture} /></div>}
       {!message && !hinted && <p className="how-to">{how}</p>}
       <div aria-live="polite">
         {message && right && <p className="note yes with-icon"><Icon.tick /><span><Maths>{message}</Maths></span></p>}
@@ -69,6 +74,15 @@ export function Order({ title, text, how, message, right, hint, steps, hinted, m
     </section>
   );
 }
+
+interface Told { order: string; hint: string; steps: string[]; hinted: boolean; misses: number; message: string; right: boolean | null }
+
+export const spokenOrder = ({ order, hint, steps, hinted, misses, message, right }: Told): string => {
+  if (right) return '';
+  if (misses >= 2) return `${message} ${steps.join('. ')}`;
+  if (misses === 1) return `${message} ${hint}`;
+  return hinted ? hint : order;
+};
 
 export function Tally({ count, total, coins, name }: { count: number; total: number; coins: number; name: string }): ReactNode {
   return (
@@ -84,7 +98,7 @@ export function Tally({ count, total, coins, name }: { count: number; total: num
 export function DiveScreen({ world, save, onLeave }: { world: Dive; save: SaveBox; onLeave: () => void }): ReactNode {
   const v = useCell(world.view);
   const { readAloud } = useCell(save);
-  useReadAloud(readAloud, v.phase === 'arrive' ? v.order : '');
+  useReadAloud(readAloud, v.phase === 'arrive' || v.phase === 'seek' ? spokenOrder(v) : '');
   const settled = v.phase === 'open' || v.phase === 'done' || v.right === true;
   return (
     <>
@@ -134,7 +148,7 @@ export function PotionScreen({ world, save, onLeave }: { world: Potion; save: Sa
   const [order, setOrder] = useState<number[]>([]);
   const { recipe } = v;
   useEffect(() => setOrder(recipe?.kind === 'line-up' ? recipe.items.map((_, i) => i) : []), [recipe]);
-  useReadAloud(readAloud, recipe?.order ?? '');
+  useReadAloud(readAloud, recipe ? spokenOrder({ ...v, ...recipe }) : '');
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
       if (e.key !== 'Enter' || e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) return;
@@ -196,7 +210,7 @@ export function PotionScreen({ world, save, onLeave }: { world: Potion; save: Sa
       )}
       {recipe?.kind === 'line-up' && order.length === recipe.items.length && (
         <div className="controls potion line-up">
-          <Sorter bottles items={recipe.items.map((b) => ({ name: b.label, label: <Maths>{b.label}</Maths>, color: hex(SHADES[b.shade]) }))} order={order} onOrder={busy ? () => undefined : setOrder} low="weakest" high="strongest" />
+          <Sorter bottles items={recipe.items.map((b) => ({ name: b.label, label: <Maths>{b.label}</Maths>, color: hex(SHADES[b.shade]) }))} order={order} onOrder={busy ? () => undefined : setOrder} low={recipe.whole ? 'smallest' : 'weakest'} high={recipe.whole ? 'biggest' : 'strongest'} />
           <div className="actions">
             <Button tone="coral" big disabled={busy} onClick={() => world.check(order)}>Add to the pot</Button>
           </div>

@@ -1,9 +1,12 @@
-import { newLearner, recordAnswer, topicsOn, type Learner } from '../maths/learner';
+import { OLDEST, newLearner, recordAnswer, topicsOn, YOUNGEST, type Learner } from '../maths/learner';
+import { ISLANDERS, type Post } from '../island/islanders';
+import type { Taught } from '../maths/lessons';
 import { SKILLS } from '../maths/skills';
 import { knownWear, wearItem, type Slot, type Wear } from '../art/wear';
-import { catsToGo, getCat, levelProgress, MAX_LEVEL, rollReward, type RewardResult } from './cats';
+import { getCat, levelProgress, MAX_LEVEL, rollReward, type RewardResult } from './cats';
+import { addXp, OLD_CATS_TO_OPEN, XP, xpToOpen } from './xp';
 
-export const GAMES = ['dive', 'potion', 'dash'] as const;
+export const GAMES = ['dive', 'potion', 'dash', 'stones', 'market', 'garden'] as const;
 export type GameName = (typeof GAMES)[number];
 
 export interface Save {
@@ -16,6 +19,10 @@ export interface Save {
   wear: Wear;
   level: number;
   place: number;
+  xp: number;
+  resting: boolean;
+  practise: string[];
+  taught: Partial<Record<Post, Taught>>;
   learner: Learner;
   sound: boolean;
   music: boolean;
@@ -50,7 +57,11 @@ export const freshSave = (): Save => ({
   wear: {},
   level: 1,
   place: 1,
-  learner: newLearner(10),
+  xp: 0,
+  resting: false,
+  practise: [],
+  taught: {},
+  learner: newLearner(8),
   sound: true,
   music: true,
   readAloud: false,
@@ -62,6 +73,14 @@ export const freshSave = (): Save => ({
 const flag = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
 const knownCats = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((id): id is string => typeof id === 'string' && getCat(id) !== undefined))] : []);
 
+function tidyTaught(raw: unknown): Save['taught'] {
+  if (!isObject(raw)) return {};
+  return Object.fromEntries(ISLANDERS.flatMap(({ id, teaches }) => {
+    const last = raw[id];
+    return isObject(last) && typeof last.skill === 'string' && teaches.includes(last.skill) ? [[id, { skill: last.skill, right: last.right === true }]] : [];
+  }));
+}
+
 function parseObject(text: string | null): Loose | null {
   if (!text) return null;
   try {
@@ -72,16 +91,18 @@ function parseObject(text: string | null): Loose | null {
   }
 }
 
-function levelFor(cats: readonly string[], reached: number): number {
+function oldProgress(cats: readonly string[], reached: number): { level: number; xp: number } {
   let level = reached;
-  while (level < MAX_LEVEL && catsToGo(cats, level) === 0) level++;
-  return level;
+  while (level < MAX_LEVEL && levelProgress(cats, level).have >= OLD_CATS_TO_OPEN) level++;
+  const share = level < MAX_LEVEL ? levelProgress(cats, level).have / OLD_CATS_TO_OPEN : 0;
+  return { level, xp: Math.floor(share * xpToOpen(level)) };
 }
 
 function tidyLearner(raw: unknown): Learner {
-  const learner = newLearner(10);
-  if (!isObject(raw)) return learner;
-  learner.age = whole(raw.age, 10, 9, 14);
+  if (!isObject(raw)) return newLearner(8);
+  const learner = newLearner(whole(raw.stage, whole(raw.age, 8, YOUNGEST, OLDEST), YOUNGEST, OLDEST));
+  learner.form = whole(raw.form, 0, -20, 20);
+  learner.fixed = typeof raw.fixed === 'number' ? whole(raw.fixed, learner.stage, YOUNGEST, OLDEST) : null;
   if (isObject(raw.topics)) {
     for (const { id } of SKILLS) if (typeof raw.topics[id] === 'boolean') learner.topics[id] = raw.topics[id];
     if (!topicsOn(learner).length) learner.topics = {};
@@ -110,7 +131,8 @@ export function readSave(shelf: Shelf): Save {
     const cats = knownCats(raw.cats);
     const owned = [...new Set(Array.isArray(raw.owned) ? raw.owned.filter((id): id is string => typeof id === 'string' && wearItem(id) !== undefined) : [])];
     const wear = knownWear(raw.wear);
-    const level = levelFor(cats, whole(raw.level, 1, 1, MAX_LEVEL));
+    const reached = whole(raw.level, 1, 1, MAX_LEVEL);
+    const { level, xp } = raw.xp === undefined ? oldProgress(cats, reached) : { level: reached, xp: whole(raw.xp, 0, 0, xpToOpen(reached)) };
     return {
       ...fresh,
       coins: whole(raw.coins, 0),
@@ -121,7 +143,11 @@ export function readSave(shelf: Shelf): Save {
       wear: Object.fromEntries(Object.entries(wear).filter(([, id]) => owned.includes(id))),
       level,
       place: whole(raw.place, level, 1, level),
-      learner: { ...tidyLearner(raw.learner), rung: level },
+      xp,
+      resting: flag(raw.resting, false),
+      practise: Array.isArray(raw.practise) ? SKILLS.map((k) => k.id).filter((id) => (raw.practise as unknown[]).includes(id)) : [],
+      taught: tidyTaught(raw.taught),
+      learner: tidyLearner(raw.learner),
       sound: flag(raw.sound, true),
       music: flag(raw.music, true),
       readAloud: flag(raw.readAloud, false),
@@ -133,8 +159,8 @@ export function readSave(shelf: Shelf): Save {
   const old = parseObject(shelf.getItem(OLD_KEY));
   if (!old) return fresh;
   const cats = knownCats(old.pets);
-  const level = levelFor(cats, whole(old.level, 1, 1, MAX_LEVEL));
-  return { ...fresh, coins: whole(old.coins, 0), cats, buddy: cats[cats.length - 1] ?? null, level, place: level, learner: { ...fresh.learner, rung: level } };
+  const { level, xp } = oldProgress(cats, whole(old.level, 1, 1, MAX_LEVEL));
+  return { ...fresh, coins: whole(old.coins, 0), cats, buddy: cats[cats.length - 1] ?? null, level, place: level, xp };
 }
 
 export class SaveBox {
@@ -166,7 +192,23 @@ export class SaveBox {
   }
 
   answer(skill: string, correct: boolean, helped = false): void {
-    this.change({ learner: recordAnswer(this.data.learner, skill, correct, this.clock(), helped) });
+    const { learner, xp, level } = this.data;
+    this.change({ learner: recordAnswer(learner, skill, correct, this.clock(), helped), ...(correct && { xp: addXp(xp, helped ? XP.helped : XP.right, level) }) });
+  }
+
+  mend(): void {
+    this.change({ xp: addXp(this.data.xp, XP.mended, this.data.level) });
+  }
+
+  learned(from: Post, skill: string, right: boolean, clean: boolean): void {
+    const { taught, practise } = this.data;
+    this.change({ taught: { ...taught, [from]: { skill, right } }, practise: clean ? practise.filter((id) => id !== skill) : practise });
+  }
+
+  endChallenge(passed: boolean, practise: string[]): void {
+    if (!passed) return this.change({ resting: true, practise });
+    const level = Math.min(MAX_LEVEL, this.data.level + 1);
+    this.change({ level, xp: 0, resting: false, practise: [] });
   }
 
   earn(coins: number): void {
@@ -189,9 +231,7 @@ export class SaveBox {
 
   addCat(id: string): void {
     if (this.data.cats.includes(id)) return;
-    const cats = [...this.data.cats, id];
-    const level = levelFor(cats, this.data.level);
-    this.change({ cats, buddy: this.data.buddy ?? id, level, learner: { ...this.data.learner, rung: level } });
+    this.change({ cats: [...this.data.cats, id], buddy: this.data.buddy ?? id });
   }
 
   visit(place: number): void {
@@ -205,6 +245,7 @@ export class SaveBox {
     const { finished, best } = this.data;
     this.change({
       coins: this.data.coins + coins + reward.coins,
+      resting: false,
       finished: { ...finished, [game]: finished[game] + 1 },
       best: { ...best, [game]: Math.max(best[game], score) },
     });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WEAR } from '../art/wear';
-import { CAT_CATALOG, CATS_TO_OPEN, catsForLevel } from './cats';
+import { CAT_CATALOG, catsForLevel, MAX_LEVEL } from './cats';
 import { FIRST_CATS, KEY, OLD_KEY, readSave, SaveBox, type Shelf } from './save';
+import { lighthouseState, OLD_CATS_TO_OPEN, XP, xpToOpen } from './xp';
 
 function shelfWith(start: Record<string, string> = {}): Shelf & { items: Map<string, string> } {
   const items = new Map(Object.entries(start));
@@ -43,24 +44,48 @@ describe('the save', () => {
     const save = readSave(shelfWith({ [KEY]: text }));
     expect(save.coins).toBe(0);
     expect(save.cats).toEqual([]);
-    expect(save.learner.age).toBeLessThanOrEqual(14);
+    expect(save.learner.stage).toBeLessThanOrEqual(14);
     expect(save.learner.skills.times?.level ?? 1).toBeLessThanOrEqual(3);
   });
 
-  it('opens the next level after enough cats, and makes the questions harder', () => {
+  it('earns XP for right answers, less with help, and none for wrong ones', () => {
     const box = new SaveBox(shelfWith());
-    const cats = catsForLevel(1);
-    for (const { id } of cats.slice(0, CATS_TO_OPEN - 1)) box.addCat(id);
-    expect(box.get()).toMatchObject({ level: 1, learner: { rung: 1 } });
-    box.addCat(cats[CATS_TO_OPEN - 1]!.id);
-    expect(box.get()).toMatchObject({ level: 2, learner: { rung: 2 } });
+    box.answer('times', true);
+    box.answer('times', true, true);
+    box.answer('times', false);
+    box.mend();
+    expect(box.get().xp).toBe(XP.right + XP.helped + XP.mended);
+  });
+
+  it('opens the next island by passing the challenge, not by finding cats', () => {
+    const box = new SaveBox(shelfWith());
+    for (const { id } of catsForLevel(1)) box.addCat(id);
+    expect(box.get().level).toBe(1);
+    expect(lighthouseState(box.get())).toBe('collect');
+    for (let i = 0; i < xpToOpen(1) / XP.right; i++) box.answer('times', true);
+    expect(box.get().xp).toBe(xpToOpen(1));
+    expect(lighthouseState(box.get())).toBe('ready');
+    const { stage } = box.get().learner;
+    box.endChallenge(true, []);
+    expect(box.get()).toMatchObject({ level: 2, xp: 0, resting: false });
+    expect(box.get().learner.stage).toBe(stage);
+  });
+
+  it('asks for one more game before another try at the challenge', () => {
+    const box = new SaveBox(shelfWith());
+    box.change({ xp: xpToOpen(1) });
+    box.endChallenge(false, ['times']);
+    expect(lighthouseState(box.get())).toBe('resting');
+    expect(box.get()).toMatchObject({ level: 1, practise: ['times'] });
+    box.finish('dash', 10, 3);
+    expect(lighthouseState(box.get())).toBe('ready');
   });
 
   it('only travels to places that are open, and finds cats there', () => {
     const box = new SaveBox(shelfWith());
     box.visit(2);
     expect(box.get().place).toBe(1);
-    for (const { id } of catsForLevel(1).slice(0, CATS_TO_OPEN)) box.addCat(id);
+    box.endChallenge(true, []);
     box.visit(2);
     expect(box.get().place).toBe(2);
     expect(box.finish('dash', 0, 1).cat.level).toBe(2);
@@ -73,8 +98,29 @@ describe('the save', () => {
     box.earn(5000);
     const late = WEAR.find((w) => w.level === 2)!;
     expect(box.buy(late.id)).toBe(false);
-    for (const { id } of catsForLevel(1).slice(0, CATS_TO_OPEN)) box.addCat(id);
+    box.endChallenge(true, []);
     expect(box.buy(late.id)).toBe(true);
+  });
+
+  it('keeps the island, cats and age of a save from before XP, and turns cats into a head start', () => {
+    const cats = [...catsForLevel(1).slice(0, OLD_CATS_TO_OPEN), ...catsForLevel(2).slice(0, OLD_CATS_TO_OPEN - 1)].map((c) => c.id);
+    const save = readSave(shelfWith({ [KEY]: JSON.stringify({ coins: 9, cats, level: 2, place: 1, learner: { age: 11, skills: { times: { level: 2, seen: 4 } }, topics: { ratio: false }, rung: 2 } }) }));
+    expect(save).toMatchObject({ level: 2, place: 1, coins: 9, learner: { stage: 11, fixed: null, topics: { ratio: false } } });
+    expect(save.learner.skills.times).toMatchObject({ level: 2, seen: 4 });
+    expect(save.cats).toEqual(cats);
+    expect(save.xp).toBe(Math.floor((xpToOpen(2) * 4) / 5));
+  });
+
+  it('comes back with the same XP, level hold and challenge state', () => {
+    const shelf = shelfWith();
+    const box = new SaveBox(shelf);
+    box.change({ xp: 60, resting: true, practise: ['times', 'junk'], learner: { ...box.get().learner, stage: 6, form: -3, fixed: 8 } });
+    expect(readSave(shelf)).toMatchObject({ xp: 60, resting: true, practise: ['times'], learner: { stage: 6, form: -3, fixed: 8 } });
+  });
+
+  it('has nothing left to open on the last island', () => {
+    expect(xpToOpen(MAX_LEVEL)).toBe(0);
+    expect(lighthouseState({ level: MAX_LEVEL, xp: 0, resting: false })).toBe('finished');
   });
 
   it('gives a new cat for finishing a game', () => {
@@ -135,6 +181,30 @@ describe('buying clothes', () => {
     const save = readSave(shelfWith({ [KEY]: text }));
     expect(save.owned).toEqual(['shoes-red']);
     expect(save.wear).toEqual({ shoes: 'shoes-red' });
-    expect(save.finished).toEqual({ dive: 2, potion: 0, dash: 0 });
+    expect(save.finished).toMatchObject({ dive: 2, potion: 0, dash: 0, market: 0 });
+  });
+});
+
+describe('lessons from islanders', () => {
+  const kept = (save: object): ReturnType<typeof shelfWith> => shelfWith({ [KEY]: JSON.stringify(save) });
+
+  it('are remembered after a reload', () => {
+    const place = shelfWith();
+    new SaveBox(place).learned('pond', 'times', true, true);
+    expect(readSave(place).taught).toEqual({ pond: { skill: 'times', right: true } });
+  });
+
+  it('clear a topic from the practice list only when you get it first time', () => {
+    const box = new SaveBox(kept({ practise: ['times', 'area'] }));
+    box.learned('pond', 'times', true, false);
+    expect(box.get().practise).toEqual(['times', 'area']);
+    box.learned('pond', 'times', true, true);
+    expect(box.get().practise).toEqual(['area']);
+  });
+
+  it('drop anything that does not belong', () => {
+    const taught = { pond: { skill: 'percent', right: true }, jetty: { skill: 'sums', right: 'yes' }, moon: { skill: 'sums', right: true }, cottage: 4 };
+    expect(readSave(kept({ taught })).taught).toEqual({ jetty: { skill: 'sums', right: false } });
+    expect(readSave(kept({})).taught).toEqual({});
   });
 });

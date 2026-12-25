@@ -4,16 +4,22 @@ import type { Game } from '../game';
 import type { Door, Walk } from '../island/walk';
 import { ACTS } from '../live/protocol';
 import { isFocused, topicsOn } from '../maths/learner';
-import { collectionProgress, getCat } from '../save/cats';
+import { getCat } from '../save/cats';
 import { GAMES } from '../save/save';
+import { lighthouseState, xpToOpen } from '../save/xp';
 import { Icon } from './icons';
 import { Button, Stick } from './parts';
+import { Talking } from './talk';
 
 const PLACES: Record<Door, { name: string; go: string }> = {
   dive: { name: 'Treasure Dive', go: 'Dive for treasure' },
   potion: { name: 'Magic Potion', go: 'Brew a potion' },
   dash: { name: 'Dolphin Dash', go: 'Ride a dolphin' },
-  shop: { name: 'Clothes shop', go: 'Look at the clothes' },
+  stones: { name: 'Stepping Stones', go: 'Hop across' },
+  market: { name: 'Market Stall', go: 'Run the stall' },
+  garden: { name: 'Garden Builder', go: 'Plant a garden' },
+  lighthouse: { name: 'Lighthouse', go: 'Look at the lighthouse' },
+  shop: { name: 'Mirror', go: 'Try on clothes' },
   cottage: { name: 'Potion cottage', go: 'Go inside' },
   cathouse: { name: 'Cat house', go: 'Go inside' },
   dressing: { name: 'Dressing room', go: 'Go inside' },
@@ -77,10 +83,10 @@ function Signs({ world }: { world: Walk }): ReactNode {
 }
 
 export function IslandScreen({ world, game }: { world: Walk; game: Game }): ReactNode {
-  const { near, talk, cat, owner, news } = useCell(world.view);
+  const { near, friend, chat, cat, owner, news } = useCell(world.view);
   const { others } = useCell(game.live.view);
   const save = useCell(game.save);
-  const { have, total } = collectionProgress(save.cats);
+  const state = lighthouseState(save);
   const first = GAMES.every((g) => save.finished[g] === 0);
   const [walked, setWalked] = useState(false);
   useEffect(() => {
@@ -88,18 +94,20 @@ export function IslandScreen({ world, game }: { world: Walk; game: Game }): Reac
     return () => clearInterval(id);
   }, [world]);
   const pal = cat ? getCat(cat) : undefined;
+  if (chat) return <Talking key={chat.id} world={world} game={game} friend={chat} />;
   return (
     <>
       <Signs world={world} />
       <div className="top-bar">
         <div className="tally">
           <span className="chip"><Icon.coin />{save.coins}</span>
-          <Button onClick={() => game.open('places')} label={`Level ${save.level}. Places`}><Icon.map /><span>Level {save.level}</span></Button>
+          <Button onClick={() => game.open('places')} className="where" label={`Island ${save.place}. ${state === 'collect' ? `${save.xp} of ${xpToOpen(save.level)} XP` : ''} See all islands`}>
+            <Icon.map />
+            <span className="stack"><span>Island {save.place}</span>{state !== 'finished' && <i className={state === 'ready' ? 'full' : ''}><b style={{ transform: `scaleX(${save.xp / xpToOpen(save.level)})` }} /></i>}</span>
+          </Button>
           {others > 0 && <span className="chip here"><i />{others}<span>{others === 1 ? 'player here' : 'players here'}</span></span>}
         </div>
         <nav>
-          <Button onClick={() => game.open('cats')} label={`Cats: ${have} of ${total}`}><Icon.cat /><span>Cats</span></Button>
-          <Button onClick={() => void game.shop()} label="Clothes shop"><Icon.shirt /><span>Clothes</span></Button>
           <Button onClick={() => game.open('topics')} label="Topics"><Icon.chart /><span>Topics</span>{isFocused(save.learner) && <em className="badge">{topicsOn(save.learner).length}</em>}</Button>
           <Button onClick={() => game.open('settings')} label="Settings"><Icon.gear /><span>Settings</span></Button>
         </nav>
@@ -108,11 +116,14 @@ export function IslandScreen({ world, game }: { world: Walk; game: Game }): Reac
       <Acts world={world} game={game} />
       <div className="prompt-bar" aria-live="polite">
         {news && <p className="speech news"><Icon.cat />{news}</p>}
-        {talk && <p className="speech"><b>{talk.name}</b>{talk.line}</p>}
-        {first && !walked && !talk && !near ? <p className="tip"><span className="for-mouse">Walk with the arrow keys, or click where you want to go.</span><span className="for-touch">Tap where you want to go, or use the stick.</span></p>
-          : near ? <Button tone="coral" big onClick={() => world.act()}>{PLACES[near].go}</Button>
-          : pal ? <Button tone="sun" onClick={() => world.act()}>{owner ? `Pet ${owner}'s cat` : `Pet ${pal.name}`}</Button>
-          : null}
+        {first && !walked && !friend && !near ? <p className="tip"><span className="for-mouse">Walk with the arrow keys, or click where you want to go.</span><span className="for-touch">Tap where you want to go, or use the stick.</span></p>
+          : near || friend || pal ? (
+            <div className="prompts">
+              {friend && <Button tone="teal" big onClick={() => world.talk()}><Icon.talk />Talk to {friend.name}</Button>}
+              {near ? <Button tone="coral" big onClick={() => world.enter(near)}>{PLACES[near].go}</Button>
+                : pal && <Button tone="sun" onClick={() => world.petNearest()}>{owner ? `Pet ${owner}'s cat` : `Pet ${pal.name}`}</Button>}
+            </div>
+          ) : null}
       </div>
     </>
   );

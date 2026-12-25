@@ -6,6 +6,7 @@ import type { Look } from '../../art/looks';
 import { Person } from '../../art/people';
 import { Cell } from '../../engine/cell';
 import { Input } from '../../engine/input';
+import { frame } from '../../engine/frame';
 import { daylight } from '../../engine/light';
 import { clamp, damp, range } from '../../engine/math';
 import { Particles } from '../../engine/particles';
@@ -93,6 +94,7 @@ export class Dash implements World {
   private rise = 0;
   private speed = 0;
   private rush = 0;
+  private tilt = 0;
   private wobble = 0;
   private lean = 0;
   private pushed = false;
@@ -327,6 +329,7 @@ export class Dash implements World {
     const gate = this.gates.find((g) => g.lane === lane)!;
     const correct = gate.choice === null || gate.choice.correct;
     if (gate.choice && misses === 0) this.save.answer(question!.skill, correct, hinted);
+    if (gate.choice && misses === 1 && correct) this.save.mend();
     const at = new THREE.Vector3(this.x, 1.5, this.gateZ);
     gate.sign.visible = false;
     if (correct) {
@@ -525,7 +528,9 @@ export class Dash implements World {
     const up = tall ? 4.4 : 3.6;
     const x = damp(this.camera.position.x, this.x * 0.62, 6, dt);
     this.camera.position.set(x, up + this.y * 0.35, this.z + back);
-    this.camera.lookAt(x * 0.92, tall ? 2 : 1.95, this.z - 9);
+    const { phase, misses, hinted } = this.view.get();
+    this.tilt = damp(this.tilt, phase === 'ask' && !tall && (misses > 0 || hinted) ? 0.95 : 0, 3, dt);
+    this.camera.lookAt(x * 0.92, (tall ? 2 : 1.95) + this.tilt, this.z - 9);
     const fov = 56 + clamp(this.speed - CRUISE, 0, 10) * 0.9;
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = damp(this.camera.fov, fov, 4, dt);
@@ -535,7 +540,7 @@ export class Dash implements World {
 
   resize(w: number, h: number): void {
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    frame(this.camera, w, h);
   }
 
   dispose(): void {

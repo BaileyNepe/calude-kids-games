@@ -2,7 +2,7 @@ import type { Rng } from '../../engine/math';
 import type { Level } from '../../maths/types';
 import { int, pick, until } from '../pick';
 
-export const DEPTH_SKILLS = ['negatives', 'decimals', 'estimate', 'fraction-of', 'percent'] as const;
+export const DEPTH_SKILLS = ['count', 'sums', 'skip', 'two-digit', 'negatives', 'decimals', 'estimate', 'fraction-of', 'percent'] as const;
 export type DepthSkill = (typeof DEPTH_SKILLS)[number];
 
 export interface Mission {
@@ -15,6 +15,7 @@ export interface Mission {
   start: number;
   target: number;
   tolerance: number;
+  positive?: boolean;
   hint: string;
   steps: string[];
 }
@@ -23,7 +24,86 @@ type Plan = Omit<Mission, 'skill' | 'level' | 'labels'> & { every: number };
 
 const tidy = (v: number): number => Number(v.toFixed(3)) + 0;
 export const metres = (v: number): string => `${tidy(v)} m`;
+export const markFor = (mission: Pick<Mission, 'positive'>, v: number): string => `${tidy(mission.positive ? -v : v)}`;
+const spot = (mission: Mission, v: number): string => (mission.positive ? markFor(mission, v) : metres(v));
 const between = (v: number, floor: number): boolean => v < 0 && v > floor;
+
+const whole = (deep: number, every: number, tick = 1) => ({ floor: -deep, tick, every, tolerance: tick / 2, positive: true });
+
+function count(level: Level, rng: Rng): Plan {
+  const deep = level === 1 ? 10 : level === 2 ? 20 : 50;
+  const every = level === 1 ? 1 : level === 2 ? 5 : 10;
+  const at = until(() => int(rng, 2, deep - 1), (n) => level === 1 || (n > every && n % every !== 0));
+  const mark = Math.floor(at / every) * every;
+  return {
+    ...whole(deep, every),
+    order: `The chest is at ${at}. Take the submarine there.`,
+    start: 0,
+    target: -at,
+    hint: level === 1 ? `Look for the number ${at} on the rope.` : `Find ${mark} on the rope, then count on.`,
+    steps: level === 1 ? [`Count down the rope: ${Array.from({ length: at }, (_, i) => i + 1).join(', ')}.`, `Stop at ${at}.`] : [`Start at ${mark}.`, `Count ${at - mark} more marks down.`, `Stop at ${at}.`],
+  };
+}
+
+function hop(from: number, by: number, down: boolean, base: ReturnType<typeof whole>, hint: string): Plan {
+  const to = down ? from + by : from - by;
+  return {
+    ...base,
+    order: `You are at ${from}. The chest is ${by} ${down ? 'deeper' : 'higher'}.`,
+    start: -from,
+    target: -to,
+    hint,
+    steps: [down ? 'Deeper means count on.' : 'Higher means count back.', `${from} ${down ? '+' : '-'} ${by} = ${to}`, `Stop at ${to}.`],
+  };
+}
+
+function sums(level: Level, rng: Rng): Plan {
+  const deep = level === 1 ? 10 : level === 2 ? 20 : 40;
+  const down = rng() < 0.6;
+  const [from, by] = until(
+    () => [int(rng, 1, deep - 1), int(rng, 2, level === 1 ? 5 : 9)] as const,
+    ([f, b]) => {
+      const to = down ? f + b : f - b;
+      return to > 0 && to < deep && (level === 1 || Math.floor((f - 1) / 10) !== Math.floor((to - 1) / 10));
+    },
+  );
+  return hop(from, by, down, whole(deep, level === 1 ? 1 : level === 2 ? 5 : 10), `Start at ${from} and count ${by} marks ${down ? 'down' : 'up'}.`);
+}
+
+function twoDigit(level: Level, rng: Rng): Plan {
+  const down = rng() < 0.5;
+  const deep = level === 1 ? 100 : 60;
+  const [from, by] = until(
+    () => (level === 1 ? ([int(rng, 1, 19) * 5, int(rng, 1, 6) * 10] as const) : ([int(rng, 11, 58), int(rng, 11, 38)] as const)),
+    ([f, b]) => {
+      const to = down ? f + b : f - b;
+      const crosses = down ? (f % 10) + (b % 10) >= 10 : f % 10 < b % 10;
+      return to > 0 && to < deep && (level === 1 ? f % 10 === 5 : b % 10 !== 0 && crosses === (level === 3));
+    },
+  );
+  const tens = Math.floor(by / 10) * 10;
+  const after = down ? from + tens : from - tens;
+  const plan = hop(from, by, down, whole(deep, level === 1 ? 20 : 10, level === 1 ? 5 : 1), level === 1 ? 'Only the tens change.' : `Move ${tens} first, then ${by - tens}.`);
+  const sign = down ? '+' : '-';
+  return level === 1 ? plan : { ...plan, steps: [`Tens first: ${from} ${sign} ${tens} = ${after}`, `Then ones: ${after} ${sign} ${by - tens} = ${-plan.target}`, `Stop at ${-plan.target}.`] };
+}
+
+function skip(level: Level, rng: Rng): Plan {
+  const by = level === 1 ? pick(rng, [2, 5, 10]) : level === 2 ? pick(rng, [2, 3, 5]) : pick(rng, [3, 4]);
+  const deep = by === 10 ? 100 : by * 10;
+  const back = level > 1 && rng() < 0.5;
+  const first = (level === 1 ? 1 : back ? int(rng, 5, 9) : int(rng, 1, 5)) * by;
+  const seen = Array.from({ length: 4 }, (_, i) => first + (back ? -i : i) * by);
+  const target = first + (back ? -4 : 4) * by;
+  return {
+    ...whole(deep, deep / (deep === 100 ? 5 : deep === 20 ? 4 : by), by === 10 ? 5 : 1),
+    order: `Fish swim at ${seen.slice(0, 3).join(', ')} and ${seen[3]}. The chest is at the next number.`,
+    start: 0,
+    target: -target,
+    hint: `The numbers go ${back ? 'down' : 'up'} by ${by} each time.`,
+    steps: [`Each jump is ${by}.`, `${seen[3]} ${back ? '-' : '+'} ${by} = ${target}`, `Stop at ${target}.`],
+  };
+}
 
 function negatives(level: Level, rng: Rng): Plan {
   const [floor, tick, every] = level === 1 ? [-20, 1, 5] : level === 2 ? [-50, 1, 10] : [-200, 5, 50];
@@ -162,7 +242,7 @@ function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a;
 }
 
-const MAKERS: Record<DepthSkill, (level: Level, rng: Rng) => Plan> = { negatives, decimals, estimate, 'fraction-of': fractionOf, percent };
+const MAKERS: Record<DepthSkill, (level: Level, rng: Rng) => Plan> = { count, sums, skip, 'two-digit': twoDigit, negatives, decimals, estimate, 'fraction-of': fractionOf, percent };
 
 export function makeMission(skill: DepthSkill, level: Level, rng: Rng): Mission {
   const { every, ...plan } = MAKERS[skill](level, rng);
@@ -175,7 +255,7 @@ export function makeMission(skill: DepthSkill, level: Level, rng: Rng): Mission 
 export function glowMission(rng: Rng): Mission {
   const target = -int(rng, 4, 17);
   return {
-    skill: 'negatives', level: 1, floor: -20, tick: 1, labels: [0, -5, -10, -15, -20], start: 0, target, tolerance: 0.5,
+    skill: 'count', level: 1, positive: true, floor: -20, tick: 1, labels: [0, -5, -10, -15, -20], start: 0, target, tolerance: 0.5,
     order: 'A green ring is glowing on the rope. Line up with it to find a locked chest.',
     hint: 'Look for the green ring on the rope.',
     steps: ['Find the green ring.', 'Line up the yellow pointer with it.', 'Press Search here.'],
@@ -195,6 +275,6 @@ export function judge(mission: Mission, depth: number): Landing {
   }
   const here = mission.tick ? tidy(Math.round(depth / mission.tick) * mission.tick) : Math.round(depth);
   const mirrored = mission.start !== 0 && Math.abs(depth - (2 * mission.start - mission.target)) <= mission.tolerance;
-  if (mirrored) return { correct: false, message: `This is ${metres(here)}. You went the ${mission.target < mission.start ? 'shallower' : 'deeper'} way.` };
-  return { correct: false, message: `This is ${mission.tick ? '' : 'about '}${metres(here)}. ${off > 0 ? 'The chest is deeper.' : 'The chest is higher up.'}` };
+  if (mirrored) return { correct: false, message: `This is ${spot(mission, here)}. You went the ${mission.target < mission.start ? 'shallower' : 'deeper'} way.` };
+  return { correct: false, message: `This is ${mission.tick ? '' : 'about '}${spot(mission, here)}. ${off > 0 ? 'The chest is deeper.' : 'The chest is higher up.'}` };
 }

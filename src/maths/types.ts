@@ -1,7 +1,10 @@
 import type { Rat } from './rational';
 
 export type Level = 1 | 2 | 3;
-export type Strand = 'Number' | 'Fractions' | 'Proportion' | 'Algebra' | 'Shape' | 'Data';
+export type Strand = 'First steps' | 'Number' | 'Fractions' | 'Proportion' | 'Algebra' | 'Shape' | 'Measure' | 'Data';
+export type Thing = 'shell' | 'star' | 'fish' | 'apple' | 'flower';
+export type FlatShape = 'circle' | 'triangle' | 'square' | 'rectangle' | 'pentagon' | 'hexagon' | 'octagon';
+export type SolidShape = 'cube' | 'cuboid' | 'sphere' | 'cylinder' | 'cone' | 'pyramid';
 
 export type Picture =
   | { type: 'bar'; parts: number; shaded: number; label?: string }
@@ -9,7 +12,15 @@ export type Picture =
   | { type: 'angles'; shape: 'line' | 'triangle' | 'parallel'; labels: string[] }
   | { type: 'grid'; size: number; points: [number, number][]; line?: { m: number; c: number } }
   | { type: 'right-triangle'; a: string; b: string; c: string }
-  | { type: 'ratio'; parts: number[]; each: string };
+  | { type: 'ratio'; parts: number[]; each: string }
+  | { type: 'things'; groups: number[]; thing: Thing; gone?: number }
+  | { type: 'frame'; filled: number; more?: number; size: 5 | 10 | 20 }
+  | { type: 'blocks'; tens: number; ones: number }
+  | { type: 'shape'; shape: FlatShape | SolidShape }
+  | { type: 'clock'; hour: number; minute: number }
+  | { type: 'coins'; cents: number[] }
+  | { type: 'cut'; parts: number; shaded: number }
+  | { type: 'tiles'; wide: number; high: number; labels?: [string, string]; squares?: boolean; missing?: [number, number] };
 
 export interface Mistake {
   value: Rat;
@@ -47,6 +58,7 @@ export interface Skill {
   name: string;
   strand: Strand;
   ages: readonly [number, number, number];
+  last?: number;
   make(level: Level, rng: () => number): Draft;
 }
 

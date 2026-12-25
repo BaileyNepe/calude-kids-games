@@ -7,7 +7,7 @@ import { getCat } from '../save/cats';
 export const LIVE_PATH = '/live';
 export const ROOM_SIZE = 8;
 export const MAX_MESSAGE = 512;
-const EDGE = 45;
+export const EDGE = 45;
 
 export interface Act {
   id: string;

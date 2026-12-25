@@ -1,22 +1,20 @@
 import { useState, type ReactNode } from 'react';
 import { LOOKS } from '../art/looks';
 import { catShot } from '../art/portraits';
-import { wearFor } from '../art/wear';
 import { useCell } from '../engine/cell';
 import type { Game, Prize } from '../game';
 import { sound } from '../engine/sound';
-import { isFocused, isOn, isReady, onlyTopic, recordFor, setTopics, topicsOn } from '../maths/learner';
+import { holdAt, isFocused, isOn, isReady, OLDEST, onlyTopic, pitch, recordFor, setTopics, STAGES, topicsOn } from '../maths/learner';
 import { SKILLS } from '../maths/skills';
 import type { Strand } from '../maths/types';
-import { catsForLevel, catsToGo, collectionProgress, getCat, getLevel, levelProgress, LEVELS, RARITY_STYLE, type Cat } from '../save/cats';
-import { FIRST_CATS, type GameName } from '../save/save';
+import { catsForLevel, collectionProgress, getCat, getLevel, levelProgress, LEVELS, RARITY_STYLE, type Cat } from '../save/cats';
+import { FIRST_CATS, type GameName, type Save } from '../save/save';
+import { lighthouseState, xpToOpen } from '../save/xp';
 import { Icon } from './icons';
-import { Button, Photo, Sheet } from './parts';
-import { PlacePicture } from './places';
+import { Button, Photo, Sheet, XpBar } from './parts';
 
 const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
-const AGAIN: Record<GameName, string> = { dive: 'Dive again', potion: 'Brew again', dash: 'Race again' };
-const AGES = [9, 10, 11, 12, 13, 14];
+const AGAIN: Record<GameName, string> = { dive: 'Dive again', potion: 'Brew again', dash: 'Race again', stones: 'Hop again', market: 'Open the stall again', garden: 'Plant again' };
 
 export function Loading({ done, failed, onRetry }: { done: number; failed: boolean; onRetry: () => void }): ReactNode {
   return (
@@ -73,24 +71,6 @@ export function CharacterScreen({ game }: { game: Game }): ReactNode {
   );
 }
 
-function Ages({ value, onPick }: { value: number | null; onPick: (age: number) => void }): ReactNode {
-  return (
-    <div className="ages" role="group" aria-label="Your age">
-      {AGES.map((a) => <button key={a} type="button" aria-pressed={a === value} onClick={() => onPick(a)}>{a}</button>)}
-    </div>
-  );
-}
-
-export function AgeScreen({ game }: { game: Game }): ReactNode {
-  return (
-    <section className="side-panel card" aria-label="How old are you?">
-      <h2>How old are you?</h2>
-      <p>This picks where the maths starts. It gets harder or easier as you play.</p>
-      <Ages value={null} onPick={(a) => game.setAge(a)} />
-    </section>
-  );
-}
-
 const CatPicture = ({ game, cat }: { game: Game; cat: Cat }): ReactNode => <Photo renderer={game.stage.renderer} shot={catShot(cat)} />;
 
 export function FirstCatScreen({ game }: { game: Game }): ReactNode {
@@ -113,10 +93,24 @@ export function FirstCatScreen({ game }: { game: Game }): ReactNode {
   );
 }
 
+export function Earned({ save, xp }: { save: Save; xp: number }): ReactNode {
+  const { level } = save;
+  const state = lighthouseState(save);
+  if (state === 'finished') return null;
+  return (
+    <div className="earned">
+      <p>{state === 'collect' ? <><b>+{xp} XP.</b> Fill the bar to open the lighthouse challenge.</> : state === 'ready' ? <><b>The lighthouse is ready!</b> Light it to reach {getLevel(level + 1).name}.</> : 'Finish a game to try the lighthouse again.'}</p>
+      <XpBar xp={save.xp} need={xpToOpen(level)} />
+    </div>
+  );
+}
+
 export function PrizeScreen({ game, prize }: { game: Game; prize: Prize }): ReactNode {
-  const { cat, isNew, coins, earned, clean, rounds, opened } = prize;
+  const { cat, isNew, coins, earned, clean, rounds, xp } = prize;
   const rarity = RARITY_STYLE[cat.rarity];
-  const { buddy } = useCell(game.save);
+  const save = useCell(game.save);
+  const { buddy } = save;
+  const state = lighthouseState(save);
   return (
     <section className="side-panel card prize" aria-label="Your prize">
       <h2>{isNew ? `${cat.name} came home with you!` : `${cat.name} says hello again!`}</h2>
@@ -127,19 +121,10 @@ export function PrizeScreen({ game, prize }: { game: Game; prize: Prize }): Reac
         <div><dt>Right first time</dt><dd>{clean} of {rounds}</dd></div>
       </dl>
       {isNew && buddy !== cat.id && <Button tone="sun" onClick={() => game.save.change({ buddy: cat.id })}>Walk with {cat.name}</Button>}
-      {opened && (
-        <div className="opened">
-          <PlacePicture level={opened} />
-          <div>
-            <h3>Level {opened}: {getLevel(opened).name} is open!</h3>
-            <p>New cats, harder questions and new clothes: {wearFor(opened).map((w) => w.name).join(', ')}.</p>
-            <Button tone="teal" onClick={() => game.travel(opened)}>Go to {getLevel(opened).name}</Button>
-          </div>
-        </div>
-      )}
+      <Earned save={save} xp={xp} />
       <footer>
         <Button onClick={() => void game.home(prize.game)}><Icon.home />Harbour</Button>
-        <Button tone="coral" big onClick={() => void game.play(prize.game)}>{AGAIN[prize.game]}</Button>
+        {state === 'ready' ? <Button tone="coral" big onClick={() => void game.home('lighthouse')}>To the lighthouse</Button> : <Button tone="coral" big onClick={() => void game.play(prize.game)}>{AGAIN[prize.game]}</Button>}
       </footer>
     </section>
   );
@@ -161,7 +146,7 @@ export function CatAlbum({ game }: { game: Game }): ReactNode {
           <button key={l.number} type="button" role="tab" ref={(el) => { if (el && l.number === page) el.scrollIntoView({ block: 'nearest', inline: 'center' }); }} aria-selected={l.number === page} disabled={l.number > save.level} onClick={() => setPage(l.number)}>{l.name}</button>
         ))}
       </div>
-      <p className="lead">{getLevel(page).name}: {here.have} of {here.total}. {page === save.level && page < LEVELS.length ? `Find ${catsToGo(save.cats, page)} more to open ${getLevel(page + 1).name}.` : ''}</p>
+      <p className="lead">{getLevel(page).name}: {here.have} of {here.total}.</p>
       <div className="album">
         {catsForLevel(page).map((c) => save.cats.includes(c.id) ? (
           <button key={c.id} type="button" className={`slot ${c.rarity}`} aria-pressed={open === c.id} onClick={() => setOpen(c.id)}>
@@ -185,7 +170,7 @@ export function CatAlbum({ game }: { game: Game }): ReactNode {
   );
 }
 
-const STRANDS: Strand[] = ['Number', 'Fractions', 'Proportion', 'Algebra', 'Shape', 'Data'];
+const STRANDS: Strand[] = ['First steps', 'Number', 'Fractions', 'Proportion', 'Algebra', 'Shape', 'Measure', 'Data'];
 const FEEL = ['Needs practice', 'Just started', 'Getting there', 'Going well', 'Strong', 'Really strong'];
 
 export function Topics({ game }: { game: Game }): ReactNode {
@@ -198,8 +183,8 @@ export function Topics({ game }: { game: Game }): ReactNode {
   return (
     <Sheet title="Your topics" wide onClose={() => game.open(null)}>
       <div className="topic-top">
-        <p className="lead"><b>{on.length} of {SKILLS.length} on.</b> Every game asks about the topics you switch on. Higher levels bring harder questions.</p>
-        {isFocused(learner) && <Button onClick={() => change({ ...learner, topics: {} })}>Back to my age</Button>}
+        <p className="lead"><b>{on.length} of {SKILLS.length} on.</b> Every game asks about the topics you switch on. Get them right and the questions get harder.</p>
+        {isFocused(learner) && <Button onClick={() => change({ ...learner, topics: {} })}>Back to my level</Button>}
       </div>
       <div className="strands">
         {STRANDS.map((strand) => {
@@ -223,7 +208,7 @@ export function Topics({ game }: { game: Game }): ReactNode {
                       <button type="button" className="switch" role="switch" aria-checked={active} aria-label={s.name} disabled={only} onClick={() => change(setTopics(learner, [s.id], !active))}><i /></button>
                       <div>
                         <b>{s.name}</b>
-                        <small>{r.seen ? `${FEEL[r.strength]}, ${['easier', 'medium', 'harder'][r.level - 1]} questions` : isReady(learner, s.id) ? 'Not tried yet' : `Usually age ${s.ages[0]} and up`}</small>
+                        <small>{r.seen ? `${FEEL[r.strength]}, ${['easier', 'medium', 'harder'][pitch(learner, s.id) - 1]} questions` : isReady(learner, s.id) ? 'Not tried yet' : `Usually ages ${s.ages[0]} to ${s.last ?? OLDEST}`}</small>
                         {r.seen > 0 && <span className="strength" aria-hidden="true">{Array.from({ length: 5 }, (_, i) => <i key={i} className={i < r.strength ? 'on' : ''} />)}</span>}
                       </div>
                       {only ? <span className="only">Only this</span> : <button type="button" className="text-button" onClick={() => change(onlyTopic(learner, s.id))}>Only this<span className="hidden">: {s.name}</span></button>}
@@ -250,14 +235,27 @@ function Switch({ on, name, note, onChange }: { on: boolean; name: string; note?
 
 export function Settings({ game }: { game: Game }): ReactNode {
   const save = useCell(game.save);
+  const { learner } = save;
+  const { fixed } = learner;
+  const hold = (stage: number | null): void => {
+    sound.play('tap');
+    game.save.change({ learner: holdAt(learner, stage) });
+  };
   return (
     <Sheet title="Settings" onClose={() => game.open(null)}>
       <Switch on={save.sound} name="Sounds" onChange={(on) => game.setSound({ sound: on })} />
       <Switch on={save.music} name="Music" onChange={(on) => game.setSound({ music: on })} />
       <Switch on={save.readAloud} name="Read questions aloud" onChange={(on) => game.setSound({ readAloud: on })} />
       <Switch on={save.others} name="See other players" note="They only see your character, clothes and cat. Nobody can type or talk." onChange={(on) => game.setOthers(on)} />
-      <div className="field"><b>Age</b><small>Sets where new topics start.</small><Ages value={save.learner.age} onPick={(a) => game.setAge(a)} /></div>
-      <Button onClick={() => void game.pickCharacter()}>Change character</Button>
+      <div className="field">
+        <b>Question level</b>
+        <small>{fixed === null ? `Automatic. It follows how you play, and is now at age ${learner.stage}.` : `Held at age ${fixed}. It will not change as you play.`}</small>
+        <div className="ages with-auto" role="group" aria-label="Question level">
+          <button type="button" aria-pressed={fixed === null} onClick={() => hold(null)}>Auto</button>
+          {STAGES.map((a) => <button key={a} type="button" aria-pressed={fixed === a} aria-label={`Hold at age ${a}`} onClick={() => hold(a)}>{a}</button>)}
+        </div>
+      </div>
+      <Button onClick={() => void game.findLevel()}>Find my level again</Button>
       <details>
         <summary>Who made the art?</summary>
         <p>People, houses, plants and fish by Quaternius. Cat model by Vuena. Submarine from the Mint library. All shared free for anyone to use, then recoloured for this island. Lettering: Londrina Solid and Andika.</p>

@@ -52,12 +52,15 @@ export function ShopScreen({ game, world }: { game: Game; world: Podium }): Reac
     <>
       <div className="top-bar">
         <div className="tally">
-          <Button onClick={() => void game.home('shop')} className="leave"><Icon.home /><span>Harbour</span></Button>
+          <Button onClick={() => void game.visit('dressing')} className="leave"><Icon.home /><span>Back</span></Button>
           <span className="chip"><Icon.coin />{save.coins}</span>
         </div>
       </div>
-      <section className="side-panel card clothes" aria-label="Clothes shop">
-        <h2>Clothes shop</h2>
+      <section className="side-panel card clothes" aria-label="Clothes">
+        <header className="spread">
+          <h2>Clothes</h2>
+          <Button onClick={() => void game.pickCharacter()}><Icon.smile />Change character</Button>
+        </header>
         <div className="tabs" role="tablist" aria-label="Kinds of clothes">
           {SLOTS.map((s) => <button key={s} type="button" role="tab" aria-selected={s === slot} onClick={() => { sound.play('tap'); setSlot(s); }}>{RACKS[s]}</button>)}
         </div>
@@ -69,14 +72,14 @@ export function ShopScreen({ game, world }: { game: Game; world: Podium }): Reac
               <button key={w?.id ?? 'own'} type="button" className={!mine && w.level > save.level ? 'shut' : ''} aria-pressed={on} onClick={() => pick(w?.id ?? null)}>
                 <Photo renderer={game.stage.renderer} shot={wearShot(base, w, slot)} />
                 <span>{w?.name ?? PLAIN[slot]}</span>
-                {mine ? <em className="yours">{on ? 'Wearing' : 'Yours'}</em> : w.level > save.level ? <em className="price dear"><Icon.lock />Level {w.level}</em> : <em className={w.price > save.coins ? 'price dear' : 'price'}><Icon.coin />{w.price}</em>}
+                {mine ? <em className="yours">{on ? 'Wearing' : 'Yours'}</em> : w.level > save.level ? <em className="price dear"><Icon.lock />Island {w.level}</em> : <em className={w.price > save.coins ? 'price dear' : 'price'}><Icon.coin />{w.price}</em>}
               </button>
             );
           })}
         </div>
         <footer aria-live="polite">
           {!item ? <p>Tap anything to try it on. Drag your character to turn them round.</p>
-            : shut ? <p><b>{item.name}</b> Opens at level {item.level}, {getLevel(item.level).name}. Find more cats to get there.</p>
+            : shut ? <p><b>{item.name}</b> Comes with island {item.level}, {getLevel(item.level).name}.</p>
             : short > 0 ? <p><b>{item.name}</b> You need {short} more {short === 1 ? 'coin' : 'coins'}. Finish a game to earn some.</p>
             : <><p><b>{item.name}</b> Trying it on.</p><Button tone="coral" big onClick={buy}>Buy for {item.price}</Button></>}
         </footer>

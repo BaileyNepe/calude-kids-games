@@ -871,10 +871,6 @@ export function levelProgress(
   };
 }
 
-export const CATS_TO_OPEN = 5;
-
-export const catsToGo = (owned: readonly string[], level: number): number => Math.max(0, CATS_TO_OPEN - levelProgress(owned, level).have);
-
 export function collectionProgress(owned: readonly string[]): { have: number; total: number } {
   return {
     have: owned.filter((id) => getCat(id) !== undefined).length,

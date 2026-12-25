@@ -119,7 +119,7 @@ describe('guessing', () => {
       if (numeric.length < 100) continue;
       let middle = 0;
       for (const q of numeric) {
-        const values = choices(q, 5, rng).map((o) => ({ ...o, value: num(parse(o.label.replace(/ m$/, ''))!) })).sort((a, b) => a.value - b.value);
+        const values = choices(q, 5, rng).map((o) => ({ ...o, value: num(parse(o.label)!) })).sort((a, b) => a.value - b.value);
         if (values[2]!.correct) middle++;
       }
       expect(middle / numeric.length, `${id} ${level}`).toBeLessThan(0.45);

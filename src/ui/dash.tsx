@@ -7,7 +7,7 @@ import { answerText } from '../maths/questions';
 import type { SaveBox } from '../save/save';
 import { Icon } from './icons';
 import { Button, useReadAloud } from './parts';
-import { Leave, Order, Tally } from './play';
+import { Leave, Order, spokenOrder, Tally } from './play';
 import { QuestionCard } from './question';
 
 export function DashScreen({ world, save, onLeave }: { world: Dash; save: SaveBox; onLeave: () => void }): ReactNode {
@@ -15,7 +15,7 @@ export function DashScreen({ world, save, onLeave }: { world: Dash; save: SaveBo
   const { readAloud } = useCell(save);
   const { question } = v;
   const gates = v.phase === 'ask' || v.phase === 'leap' || v.phase === 'learn';
-  useReadAloud(readAloud, gates && question ? question.prompt : '');
+  useReadAloud(readAloud, gates && question ? spokenOrder({ ...v, ...question, order: question.prompt }) : '');
   useEffect(() => {
     const busy = v.phase === 'card';
     world.input.enabled = !busy;
@@ -31,7 +31,7 @@ export function DashScreen({ world, save, onLeave }: { world: Dash; save: SaveBo
         <Order
           title={v.phase === 'learn' ? 'Here’s how it works' : v.misses ? 'One more go' : 'Which gate?'}
           how="Steer to the answer, then press Go. No rush."
-          text={question.prompt} message={v.message} right={v.right} hint={question.hint} steps={question.steps}
+          question={question} text={question.prompt} message={v.message} right={v.right} hint={question.hint} steps={question.steps}
           hinted={v.hinted} misses={v.misses} done={v.phase === 'leap'} {...(v.phase === 'learn' ? { answer: answerText(question) } : {})} onHint={() => { sound.play('tap'); world.hint(); }}
         />
       )}

@@ -3,9 +3,10 @@ import { wearFor } from '../art/wear';
 import { useCell } from '../engine/cell';
 import type { Game } from '../game';
 import { themeFor } from '../island/themes';
-import { CATS_TO_OPEN, catsForLevel, catsToGo, getLevel, levelProgress, LEVELS } from '../save/cats';
+import { catsForLevel, getLevel, levelProgress, LEVELS } from '../save/cats';
+import { lighthouseState, xpToOpen } from '../save/xp';
 import { Icon } from './icons';
-import { Button, Sheet } from './parts';
+import { Button, Sheet, XpBar } from './parts';
 
 const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 
@@ -31,21 +32,22 @@ export function PlacePicture({ level }: { level: number }): ReactNode {
 }
 
 export function Places({ game }: { game: Game }): ReactNode {
-  const { level, place, cats } = useCell(game.save);
+  const save = useCell(game.save);
+  const { level, place, cats, xp } = save;
   const [open, setOpen] = useState(place);
   const chosen = getLevel(open);
   const { have, total } = levelProgress(cats, open);
-  const toGo = catsToGo(cats, level);
+  const state = lighthouseState(save);
   const locked = open > level;
   const next = level < LEVELS.length ? getLevel(level + 1) : null;
   return (
-    <Sheet title="Places" wide onClose={() => game.open(null)}>
+    <Sheet title="Islands" wide onClose={() => game.open(null)}>
       {next ? (
         <div className="next-place">
-          <p className="lead"><b>You are on level {level}.</b> Find {toGo} more {toGo === 1 ? 'cat' : 'cats'} in {getLevel(level).name} to open {next.name}.</p>
-          <div className="steps-to" role="img" aria-label={`${CATS_TO_OPEN - toGo} of ${CATS_TO_OPEN} cats`}>{Array.from({ length: CATS_TO_OPEN }, (_, i) => <span key={i} className={i < CATS_TO_OPEN - toGo ? 'on' : ''}><Icon.cat /></span>)}</div>
+          <p className="lead"><b>{state === 'collect' ? `Next is ${next.name}.` : `${next.name} is one challenge away.`}</b> {state === 'collect' ? 'Fill the bar, then take the challenge at the lighthouse.' : state === 'ready' ? 'Go to the lighthouse to start.' : 'Finish a game, then try the lighthouse again.'}</p>
+          <XpBar xp={xp} need={xpToOpen(level)} />
         </div>
-      ) : <p className="lead"><b>You are on level {level}.</b> Every place is open.</p>}
+      ) : <p className="lead"><b>Every island is open.</b> Go anywhere you like.</p>}
       <div className="places">
         {LEVELS.map((l) => (
           <button key={l.number} type="button" className={l.number > level ? 'locked' : ''} aria-pressed={l.number === open} onClick={() => setOpen(l.number)}>
@@ -59,7 +61,7 @@ export function Places({ game }: { game: Game }): ReactNode {
       <div className="cat-note">
         <div>
           <b>{chosen.name}</b>
-          <p>{locked ? `Opens at level ${open}: ${catsForLevel(open).length} new cats and harder questions.` : `${have} of ${total} cats found.`} Clothes: {wearFor(open).map((w) => w.name).join(', ')}.</p>
+          <p>{locked ? `${catsForLevel(open).length} new cats live here. Light the lighthouse to open it.` : `${have} of ${total} cats found.`} Clothes: {wearFor(open).map((w) => w.name).join(', ')}.</p>
         </div>
         {locked ? <span className="with-you">Locked</span> : open === place ? <span className="with-you">You are here</span> : <Button tone="coral" onClick={() => game.travel(open)}>Go to {chosen.name}</Button>}
       </div>

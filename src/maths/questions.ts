@@ -13,7 +13,8 @@ export function makeQuestion(skill: string, level: Level, rng: () => number = Ma
 export function show(q: NumberQuestion, value: Rat): string {
   const text = q.format === 'fraction' ? fraction(value) : decimal(value);
   if (!q.unit) return text;
-  return q.unit === '$' ? `$${text}` : q.unit === 'm' ? `${text} m` : `${text}${q.unit}`;
+  if (q.unit === '$') return `$${value.d === 1 ? text : num(value).toFixed(2)}`;
+  return q.unit.startsWith('m') ? `${text} ${q.unit}` : `${text}${q.unit}`;
 }
 
 function neighbours(q: NumberQuestion): Rat[] {
@@ -85,7 +86,7 @@ const no = (message: string): Verdict => ({ correct: false, message });
 export function check(q: Question, reply: Reply): Verdict {
   switch (q.kind) {
     case 'number': {
-      const value = typeof reply === 'number' ? parse(`${reply}`) : typeof reply === 'string' ? parse(reply.replace(/\s*m$/, '')) : null;
+      const value = typeof reply === 'number' ? parse(`${reply}`) : typeof reply === 'string' ? parse(reply) : null;
       if (!value) return no('Type a number.');
       if (same(value, q.answer)) return yes();
       return no(q.mistakes.find((m) => same(m.value, value))?.why ?? NOT_YET);

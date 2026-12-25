@@ -19,6 +19,7 @@ export const Icon = {
   shirt: () => draw(<path d="M8.5 4L3 7.5l2.4 4.3L7.5 11v9h9v-9l2.1.8L21 7.5 15.5 4a3.6 3.6 0 0 1-7 0z" />),
   leap: () => draw(<path d="M3 18C6 8 14 5 20 10M20 4v6h-6" />),
   smile: () => draw(<><circle cx="12" cy="12" r="9" /><path d="M8.2 14c1.8 3 5.8 3 7.6 0M9 9.5v.2M15 9.5v.2" /></>),
+  talk: () => draw(<><path d="M12 4c5 0 9 3.1 9 7.2s-4 7.2-9 7.2c-1 0-2-.1-2.9-.4L4.5 20.5l1-3.9C3.9 15.3 3 13.3 3 11.2 3 7.1 7 4 12 4z" /><path d="M8 11.3v.1M12 11.3v.1M16 11.3v.1" /></>),
   map: () => draw(<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20" />),
   lock: () => draw(<><rect x="5" y="11" width="14" height="9.5" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>),
   chart: () => draw(<path d="M4 20h16M6.5 16v-3M12 16V5M17.5 16V9" />),

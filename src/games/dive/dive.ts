@@ -5,6 +5,7 @@ import { makeChest } from '../../art/places';
 import { makeSubmarine } from '../../art/submarine';
 import { Cell } from '../../engine/cell';
 import { Input } from '../../engine/input';
+import { frame, isShort } from '../../engine/frame';
 import { daylight } from '../../engine/light';
 import { clamp, damp, makeRng, range } from '../../engine/math';
 import { Particles } from '../../engine/particles';
@@ -17,7 +18,7 @@ import type { Question } from '../../maths/types';
 import type { Cat as CatCard } from '../../save/cats';
 import { themeFor } from '../../island/themes';
 import type { SaveBox } from '../../save/save';
-import { DEPTH_SKILLS, glowMission, judge, makeMission, type DepthSkill, type Mission } from './missions';
+import { DEPTH_SKILLS, glowMission, judge, makeMission, markFor, type DepthSkill, type Mission } from './missions';
 import { DEEP, Reef, rockAt } from './reef';
 
 export const FINDS = 6;
@@ -170,7 +171,7 @@ export class Dive implements World {
     }
     const { labels, tick, floor } = this.mission;
     for (const label of labels) {
-      const sprite = writing(`${label}`, 0.78, { fill: '#2b2350', border: '#ffffff', font: 'plain' });
+      const sprite = writing(markFor(this.mission, label), 0.78, { fill: '#2b2350', border: '#ffffff', font: 'plain' });
       const y = this.toY(label);
       sprite.position.set(0, y, 0);
       sprite.center.set(1, 0.5);
@@ -218,6 +219,7 @@ export class Dive implements World {
     const verdict = judge(this.mission, this.depth);
     const clean = old.misses === 0;
     if (clean && !this.glow) this.save.answer(this.mission.skill, verdict.correct, old.hinted);
+    if (old.misses === 1 && verdict.correct && !this.glow) this.save.mend();
     const at = rockAt(this.turn + 0.62, this.y, 0.2);
     if (!verdict.correct) {
       sound.play('wrong');
@@ -441,8 +443,7 @@ export class Dive implements World {
 
   resize(w: number, h: number): void {
     this.camera.aspect = w / h;
-    this.camera.setViewOffset(w, h, -w * 0.06, -h * 0.12, w, h);
-    this.camera.updateProjectionMatrix();
+    frame(this.camera, w, h, -w * 0.06, -h * (isShort(w, h) ? 0.04 : 0.12));
   }
 
   dispose(): void {

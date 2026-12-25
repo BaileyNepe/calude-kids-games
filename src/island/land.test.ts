@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DOOR_REACH, doorstep, floorOf, INDOORS } from './indoors';
-import { canStand, COTTAGE, ground, height, HOUSES, inland, JETTY, outside, PATHS, SUB_SPOT } from './land';
+import { EDGE } from '../live/protocol';
+import { canStand, COTTAGE, GARDEN, ground, height, HOUSES, inland, JETTY, outside, PATHS, POND, SUB_SPOT } from './land';
 
 function reachable(from: { x: number; z: number }, stand: (x: number, z: number) => boolean, step = 0.2): (x: number, z: number, near: number) => boolean {
   const seen = new Set<string>();
@@ -31,6 +32,24 @@ describe('the island', () => {
     for (let z = 10; z < JETTY.to - 0.3; z += 0.2) expect(canStand(JETTY.x, z), `blocked at z ${z}`).toBe(true);
     expect(canStand(JETTY.x, JETTY.to + 1)).toBe(false);
     expect(canStand(JETTY.x + 2, JETTY.to - 2)).toBe(false);
+  });
+
+  it('lets you cross the pond on the stones but not swim in it', () => {
+    for (let x = -6; x <= 6; x += 0.2) expect(canStand(POND.x + x, POND.z), `blocked at ${x}`).toBe(true);
+    for (let x = -5; x < 5; x += 0.1) expect(Math.abs(ground(POND.x + x + 0.1, POND.z) - ground(POND.x + x, POND.z))).toBeLessThan(0.45);
+    expect(canStand(POND.x, POND.z + 1.5)).toBe(false);
+    expect(canStand(POND.x, POND.z - 1.5)).toBe(false);
+  });
+
+  it('puts the garden and the pond where you can walk to them', () => {
+    const near = reachable({ x: 0, z: 5 }, (x, z) => canStand(x, z) && inland(x, z) > 0, 0.4);
+    const [plot, shore] = [outside(GARDEN, 0, GARDEN.d / 2 + 1.1), outside(POND, 0, POND.r + 1.5)];
+    expect(near(plot.x, plot.z, 0.6)).toBe(true);
+    expect(near(shore.x, shore.z, 0.6)).toBe(true);
+  });
+
+  it('stays inside the area other players can stand in', () => {
+    for (let turn = 0; turn < 6.28; turn += 0.02) expect(inland(Math.cos(turn) * (EDGE - 1), Math.sin(turn) * (EDGE - 1))).toBeLessThan(0);
   });
 
   it('has no cliffs at the start of the jetty', () => {

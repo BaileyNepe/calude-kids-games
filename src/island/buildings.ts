@@ -97,7 +97,7 @@ export function makeVillage(): THREE.Group {
   return all;
 }
 
-export function makeLighthouse(): { object: THREE.Group; beam: THREE.Object3D } {
+export function makeLighthouse(): { object: THREE.Group; lamp: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> } {
   const object = new THREE.Group();
   const tower = [[1.75, 0], [1.72, 0.5], [1.55, 0.55], [1.38, 3], [1.22, 5.6], [1.12, 7.6], [1.5, 7.75], [1.5, 8], [0, 8]].map(([x, y]) => new THREE.Vector2(x, y));
   const shape = new THREE.LatheGeometry(tower, 40).toNonIndexed();
@@ -121,11 +121,10 @@ export function makeLighthouse(): { object: THREE.Group; beam: THREE.Object3D } 
   const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 1.15, 24), new THREE.MeshStandardMaterial({ color: 0xfff0a8, emissive: 0xffd95e, emissiveIntensity: 0.9, roughness: 0.2 }));
   lamp.position.y = 8.55;
   const top = assemble([{ name: 'Roof_Tower_RoundTiles', y: 9.25, size: 0.42, dye: { roof: 0xff6f8f } }, { name: 'DoorFrame_Round_WoodDark', y: -0.02, z: 1.66, size: 0.82 }, { name: 'Door_1_Round', x: -0.42, y: -0.02, z: 1.76, size: 0.82, dye: { wood: 0x8fd8ff }, lift: 3.2 }]);
-  const beam = new THREE.Object3D();
-  object.add(body, lamp, top, beam);
+  object.add(body, lamp, top);
   object.position.set(LIGHTHOUSE.x, height(LIGHTHOUSE.x, LIGHTHOUSE.z) - 0.08, LIGHTHOUSE.z);
-  object.rotation.y = -1.1;
-  return { object, beam };
+  object.rotation.y = LIGHTHOUSE.turn;
+  return { object, lamp };
 }
 
 export function makeJetty(): THREE.Group {

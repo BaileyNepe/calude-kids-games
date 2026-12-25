@@ -44,6 +44,6 @@ export function rightLine(q: Question): string {
   const answer = answerText(q);
   if (q.kind === 'mistake') return q.why;
   if (q.kind === 'number' && q.prompt.includes('?/')) return q.prompt.replace('?', answer);
-  if (q.kind === 'number' && read(q.prompt).plain) return `${q.prompt} = ${answer}`;
+  if (q.kind === 'number' && read(q.prompt).plain) return q.prompt.includes('?') ? q.prompt.replace('?', answer) : `${q.prompt} = ${answer}`;
   return q.kind === 'order' ? answer : `The answer is ${answer}.`;
 }

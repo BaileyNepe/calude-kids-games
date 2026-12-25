@@ -39,8 +39,8 @@ export function Ask({ reading: { given, ask, plain } }: { reading: Reading }): R
   );
 }
 
-export function Steps({ steps }: { steps: string[] }): ReactNode {
-  return <ol className="steps">{steps.map((s) => <li key={s}><span><Maths>{s}</Maths></span></li>)}</ol>;
+export function Steps({ steps, shown = steps.length }: { steps: string[]; shown?: number }): ReactNode {
+  return <ol className="steps">{steps.map((s, i) => <li key={i} className={i < shown ? '' : 'later'}><span><Maths>{s}</Maths></span></li>)}</ol>;
 }
 
 export function Tries({ left }: { left: number }): ReactNode {
@@ -49,6 +49,15 @@ export function Tries({ left }: { left: number }): ReactNode {
       <span aria-hidden="true">{[1, 2].map((n) => <i key={n} className={n <= left ? 'on' : ''} />)}</span>
       {left === 2 ? '2 tries' : 'Last try'}
     </span>
+  );
+}
+
+export function XpBar({ xp, need }: { xp: number; need: number }): ReactNode {
+  return (
+    <div className="xp-bar" role="progressbar" aria-label="XP" aria-valuemin={0} aria-valuemax={need} aria-valuenow={xp}>
+      <i style={{ transform: `scaleX(${need ? xp / need : 1})` }} />
+      <span>{xp} of {need} XP</span>
+    </div>
   );
 }
 

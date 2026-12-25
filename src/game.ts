@@ -4,11 +4,15 @@ import { dressed } from './art/wear';
 import { Cell } from './engine/cell';
 import { sound } from './engine/sound';
 import { Stage, type World } from './engine/stage';
+import { Challenge } from './games/challenge/challenge';
 import { Dash } from './games/dash/dash';
 import { GATES } from './games/dash/rules';
 import { Dive } from './games/dive/dive';
+import { Garden } from './games/garden/garden';
+import { Market } from './games/market/market';
 import { Potion } from './games/potion/potion';
 import { BREW } from './games/potion/recipes';
+import { Stones } from './games/stones/stones';
 import { Harbour } from './island/harbour';
 import type { House } from './island/land';
 import { Podium } from './island/podium';
@@ -16,24 +20,26 @@ import { Room } from './island/room';
 import { themeFor, type Theme } from './island/themes';
 import type { Door, Walk } from './island/walk';
 import { Live } from './live/live';
+import { isLittle, LITTLE, placeAt } from './maths/learner';
 import { CAT_CATALOG, getCat, type Cat, type RewardResult } from './save/cats';
 import { FIRST_CATS, SaveBox, type GameName } from './save/save';
 
-export type Panel = 'cats' | 'places' | 'topics' | 'settings' | null;
+export type Panel = 'cats' | 'places' | 'topics' | 'settings' | 'lighthouse' | null;
 
 export interface Prize extends RewardResult {
   game: GameName;
   earned: number;
   clean: number;
   rounds: number;
-  opened: number | null;
+  xp: number;
 }
 
 export type Screen =
   | { name: 'loading'; done: number; failed: boolean }
   | { name: 'title'; world: Harbour }
   | { name: 'character'; world: Podium }
-  | { name: 'age'; world: Podium }
+  | { name: 'age'; world: Podium; again: boolean }
+  | { name: 'finder'; world: Podium; age: number | null }
   | { name: 'first-cat'; world: Podium }
   | { name: 'harbour'; world: Harbour }
   | { name: 'house'; world: Room }
@@ -41,6 +47,10 @@ export type Screen =
   | { name: 'dive'; world: Dive }
   | { name: 'potion'; world: Potion }
   | { name: 'dash'; world: Dash }
+  | { name: 'stones'; world: Stones }
+  | { name: 'market'; world: Market }
+  | { name: 'garden'; world: Garden }
+  | { name: 'challenge'; world: Challenge }
   | { name: 'prize'; world: Podium; prize: Prize };
 
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -53,6 +63,7 @@ export class Game {
   readonly save: SaveBox;
   readonly live = new Live();
   private moving = false;
+  private xpBefore = 0;
 
   constructor(readonly stage: Stage) {
     this.save = new SaveBox(window.localStorage);
@@ -132,6 +143,7 @@ export class Game {
   private enter(door: Door): void {
     if (door === 'shop') return void this.shop();
     if (door === 'album') return this.open('cats');
+    if (door === 'lighthouse') return this.open('lighthouse');
     if (door === 'cottage' || door === 'cathouse' || door === 'dressing') return void this.visit(door);
     const now = this.screen.get();
     if (door === 'out') return void this.home(now.name === 'house' ? now.world.house : undefined);
@@ -184,15 +196,37 @@ export class Game {
     if (now.name !== 'character') return;
     const fresh = !this.save.get().character;
     this.save.change({ character: look.id });
-    if (!fresh) return void this.home();
+    if (!fresh) return void this.visit('dressing');
     now.world.cheer();
-    this.screen.set({ name: 'age', world: now.world });
+    this.screen.set({ name: 'age', world: now.world, again: false });
   }
 
-  setAge(age: number): void {
-    this.save.change({ learner: { ...this.save.get().learner, age } });
+  findLevel(): Promise<void> {
+    return this.go(() => {
+      const world = new Podium(this.stage, this.theme);
+      world.showPerson(this.look);
+      return { name: 'age', world, again: true };
+    });
+  }
+
+  pickAge(age: number | null): void {
     const now = this.screen.get();
     if (now.name !== 'age') return;
+    sound.play('tap');
+    if (!now.again && age !== null && age <= LITTLE) this.save.change({ readAloud: true });
+    this.screen.set({ name: 'finder', world: now.world, age });
+  }
+
+  foundLevel(stage: number): void {
+    const { learner: old, cats, readAloud } = this.save.get();
+    const learner = placeAt(old, stage);
+    this.save.change({ learner, readAloud: readAloud || (!cats.length && isLittle(learner)) });
+    sound.play('win');
+  }
+
+  settled(): void {
+    const now = this.screen.get();
+    if (now.name !== 'finder') return;
     if (this.save.get().cats.length) return void this.home();
     now.world.showCat(getCat(FIRST_CATS[0])!);
     this.screen.set({ name: 'first-cat', world: now.world });
@@ -226,28 +260,51 @@ export class Game {
 
   play(game: GameName): Promise<void> {
     sound.play('tap');
+    this.xpBefore = this.save.get().xp;
     return this.go(() => {
-      if (game === 'dive') {
-        const world = new Dive(this.stage, this.save, this.buddy);
-        world.onDone = (coins, clean, rounds) => void this.finish('dive', coins, clean, rounds);
-        return { name: 'dive', world };
+      switch (game) {
+        case 'dive': {
+          const world = new Dive(this.stage, this.save, this.buddy);
+          world.onDone = (coins, clean, rounds) => void this.finish(game, coins, clean, rounds);
+          return { name: game, world };
+        }
+        case 'dash': {
+          const world = new Dash(this.stage, this.save, this.look, this.buddy, this.theme);
+          world.onDone = (coins, clean) => void this.finish(game, coins, clean, GATES);
+          return { name: game, world };
+        }
+        case 'potion': {
+          const world = new Potion(this.save, this.buddy);
+          world.onDone = (coins, clean) => void this.finish(game, coins, clean, BREW.length);
+          return { name: game, world };
+        }
+        case 'stones': {
+          const world = new Stones(this.stage, this.save, this.look, this.buddy, this.theme);
+          world.onDone = (coins, clean, rounds) => void this.finish(game, coins, clean, rounds);
+          return { name: game, world };
+        }
+        case 'market': {
+          const world = new Market(this.stage, this.save, this.look, this.buddy, this.theme);
+          world.onDone = (coins, clean, rounds) => void this.finish(game, coins, clean, rounds);
+          return { name: game, world };
+        }
+        case 'garden': {
+          const world = new Garden(this.stage, this.save, this.look, this.buddy, this.theme);
+          world.onDone = (coins, clean, rounds) => void this.finish(game, coins, clean, rounds);
+          return { name: game, world };
+        }
       }
-      if (game === 'dash') {
-        const world = new Dash(this.stage, this.save, this.look, this.buddy, this.theme);
-        world.onDone = (coins, clean) => void this.finish('dash', coins, clean, GATES);
-        return { name: 'dash', world };
-      }
-      const world = new Potion(this.save, this.buddy);
-      world.onDone = (coins, clean) => void this.finish('potion', coins, clean, BREW.length);
-      return { name: 'potion', world };
     });
   }
 
+  challenge(): Promise<void> {
+    sound.play('tap');
+    return this.go(() => ({ name: 'challenge', world: new Challenge(this.stage, this.save, this.look, this.buddy, this.theme) }));
+  }
+
   private async finish(game: GameName, earned: number, clean: number, rounds: number): Promise<void> {
-    const { level } = this.save.get();
     const reward = this.save.finish(game, earned, clean);
-    const opened = this.save.get().level > level ? this.save.get().level : null;
-    const prize: Prize = { ...reward, game, earned, clean, rounds, opened };
+    const prize: Prize = { ...reward, game, earned, clean, rounds, xp: this.save.get().xp - this.xpBefore };
     await this.go(() => {
       const world = new Podium(this.stage, this.theme);
       world.showCat(prize.cat, true);

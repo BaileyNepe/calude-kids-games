@@ -30,7 +30,7 @@ function reachable(recipe: Pour): number | null {
   return null;
 }
 
-describe.each((['fraction-sums', 'decimals', 'percent'] as const).flatMap((s) => LEVELS.map((l) => [s, l] as const)))('pouring %s at level %i', (skill, level) => {
+describe.each((['bonds', 'sums', 'two-digit', 'fraction-sums', 'decimals', 'percent'] as const).flatMap((s) => LEVELS.map((l) => [s, l] as const)))('pouring %s at level %i', (skill, level) => {
   const recipes = Array.from({ length: 80 }, (_, i) => makePour(skill, level, makeRng(i * 17 + 3)));
 
   it('can always be poured in a sensible number of goes', () => {
@@ -53,13 +53,31 @@ describe.each((['fraction-sums', 'decimals', 'percent'] as const).flatMap((s) =>
   });
 });
 
+describe.each((['count', 'bonds', 'groups', 'times'] as const).flatMap((s) => LEVELS.map((l) => [s, l] as const)))('mixing by %s at level %i', (skill, level) => {
+  const recipes = Array.from({ length: 200 }, (_, i) => makeMix(skill, level, makeRng(i * 19 + 2)));
+
+  it('asks for whole drops and says which colour is off', () => {
+    for (const r of recipes) {
+      expect(r.answer.length).toBe(r.shades.length);
+      expect(r.answer.every((n) => Number.isInteger(n) && n > 0 && n <= 99)).toBe(true);
+      expect(r.answer.reduce((a, b) => a + b, 0)).toBe(r.holds);
+      expect(r.fixed.every((n, i) => n === null || n === r.answer[i])).toBe(true);
+      expect(judgeMix(r, r.answer).correct).toBe(true);
+      const low = r.answer.map((n, i) => (r.fixed[i] === null ? n - 1 : n));
+      expect(judgeMix(r, low)).toMatchObject({ correct: false, message: expect.stringContaining('more') });
+      expect(judgeMix(r, r.answer.map((n, i) => (r.fixed[i] === null ? n + 1 : n))).message).toContain('fewer');
+      clean([r.order, r.hint, ...r.steps]);
+    }
+  });
+});
+
 describe.each(LEVELS)('mixing at level %i', (level) => {
-  const recipes = Array.from({ length: 300 }, (_, i) => makeMix(level, makeRng(i * 13 + 5)));
+  const recipes = Array.from({ length: 300 }, (_, i) => makeMix('ratio', level, makeRng(i * 13 + 5)));
 
   it('has whole drops in the right ratio', () => {
     for (const r of recipes) {
       expect(r.answer.reduce((a, b) => a + b, 0)).toBe(r.holds);
-      r.answer.forEach((n, i) => expect(n * r.ratio[0]!).toBe(r.answer[0]! * r.ratio[i]!));
+      r.answer.forEach((n, i) => expect(n * r.ratio![0]!).toBe(r.answer[0]! * r.ratio![i]!));
       expect(judgeMix(r, r.answer).correct).toBe(true);
       expect(judgeMix(r, r.answer.map((n) => n * 2)).message).toContain('ratio is right');
       expect(judgeMix(r, r.answer.map(() => 0)).correct).toBe(false);
@@ -68,7 +86,7 @@ describe.each(LEVELS)('mixing at level %i', (level) => {
   });
 });
 
-describe.each((['decimals', 'equivalent', 'percent'] as const).flatMap((s) => LEVELS.map((l) => [s, l] as const)))('lining up %s at level %i', (skill, level) => {
+describe.each((['count', 'place', 'decimals', 'equivalent', 'percent'] as const).flatMap((s) => LEVELS.map((l) => [s, l] as const)))('lining up %s at level %i', (skill, level) => {
   const recipes = Array.from({ length: 200 }, (_, i) => makeLineUp(skill, level, makeRng(i * 11 + 1)));
 
   it('has one right order and does not start in it', () => {

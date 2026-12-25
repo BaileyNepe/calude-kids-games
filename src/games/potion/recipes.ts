@@ -15,7 +15,7 @@ interface Shared {
 
 export interface Pour extends Shared {
   kind: 'pour';
-  skill: 'fraction-sums' | 'decimals' | 'percent';
+  skill: 'bonds' | 'sums' | 'two-digit' | 'fraction-sums' | 'decimals' | 'percent';
   shade: Shade;
   holds: Rat;
   target: Rat;
@@ -26,8 +26,8 @@ export interface Pour extends Shared {
 
 export interface Mix extends Shared {
   kind: 'mix';
-  skill: 'ratio';
-  ratio: number[];
+  skill: 'count' | 'bonds' | 'groups' | 'times' | 'ratio';
+  ratio: number[] | null;
   shades: Shade[];
   answer: number[];
   fixed: (number | null)[];
@@ -36,7 +36,8 @@ export interface Mix extends Shared {
 
 export interface Line extends Shared {
   kind: 'line-up';
-  skill: 'decimals' | 'equivalent' | 'percent';
+  skill: 'count' | 'place' | 'decimals' | 'equivalent' | 'percent';
+  whole: boolean;
   items: { label: string; value: Rat; shade: Shade }[];
 }
 
@@ -46,7 +47,44 @@ const ALL_SHADES = Object.keys(SHADES) as Shade[];
 const sum = (values: Rat[]): Rat => values.reduce(add, rat(0));
 
 export function show(recipe: Pour, value: Rat): string {
+  if (recipe.unit === 'cups') return cups(value.n);
   return recipe.unit === 'ml' ? `${decimal(value)} ml` : recipe.skill === 'decimals' ? `${decimal(value)} litres` : value.d === 1 ? `${value.n} litre${value.n === 1 ? '' : 's'}` : `${fraction(value)} litre`;
+}
+
+const cups = (n: number): string => `${n} cup${n === 1 ? '' : 's'}`;
+
+function biggestFirst(target: number, jugs: readonly number[]): number[] {
+  const picked: number[] = [];
+  let left = target;
+  for (const jug of jugs) for (; left >= jug; left -= jug) picked.push(jug);
+  return picked;
+}
+
+const ruler = (holds: number, line: number, label: number): Pour['marks'] =>
+  Array.from({ length: holds / line + 1 }, (_, i) => ({ at: rat(i * line), label: (i * line) % label === 0 ? `${i * line}` : '' }));
+
+function pourCups(skill: 'bonds' | 'sums' | 'two-digit', level: Level, rng: Rng, shade: Shade): Pour {
+  const plan = (holds: number, sizes: number[], marks: Pour['marks'], target: number, words: Pick<Shared, 'order' | 'hint' | 'steps'>): Pour => ({
+    kind: 'pour', skill, level, shade, unit: 'cups', holds: rat(holds), marks, target: rat(target),
+    jugs: sizes.map((n) => ({ size: rat(n), label: `${n}` })),
+    ...words,
+    steps: [...words.steps, `One way to pour it: ${biggestFirst(target, sizes).join(' + ')} = ${target}`],
+  });
+  const fair = (sizes: number[], n: number): boolean => !sizes.includes(n) && biggestFirst(n, sizes).length <= 8;
+  if (skill === 'bonds') {
+    const [holds, sizes, marks] = level === 1 ? [10, [5, 2, 1], ruler(10, 1, 5)] : level === 2 ? [20, [10, 5, 2, 1], ruler(20, 1, 5)] : [100, [50, 20, 10, 5], ruler(100, 10, 50)];
+    const target = until(() => (level === 3 ? int(rng, 3, 19) * 5 : int(rng, level === 1 ? 3 : 11, holds - 1)), (n) => fair(sizes, n));
+    return plan(holds, sizes, marks, target, { order: `Fill the jar to ${cups(target)}.`, hint: 'Start with the biggest jug that fits. Then see how many more you need.', steps: [] });
+  }
+  const small = skill === 'sums';
+  const [holds, sizes, marks] = !small ? [100, [50, 10, 5, 1], ruler(100, 10, 50)] : level === 1 ? [10, [5, 2, 1], ruler(10, 1, 5)] : level === 2 ? [20, [10, 5, 2, 1], ruler(20, 1, 5)] : [50, [20, 10, 5, 1], ruler(50, 5, 10)];
+  const part = (): [number, number] => {
+    if (!small) return level === 1 ? [int(rng, 11, 69), int(rng, 1, 3) * 10] : [int(rng, 12, 58), int(rng, 12, 39)];
+    return level === 1 ? [int(rng, 1, 7), int(rng, 1, 6)] : level === 2 ? [int(rng, 4, 9), int(rng, 3, 9)] : [int(rng, 14, 38), int(rng, 3, 9)];
+  };
+  const crosses = ([a, b]: [number, number]): boolean => (a % 10) + (b % 10) >= 10;
+  const [a, b] = until(part, (p) => p[0] + p[1] < holds && fair(sizes, p[0] + p[1]) && (small ? level === 1 || crosses(p) : level === 1 ? p[0] % 10 !== 0 : crosses(p) === (level === 3)));
+  return plan(holds, sizes, marks, a + b, { order: `The potion needs ${cups(a)}, and then ${b} more. Fill the jar to match.`, hint: `Work out ${a} + ${b} first.`, steps: [`${a} + ${b} = ${a + b}`] });
 }
 
 function poured(jugs: Rat[], holds: Rat, least: number, most: number, rng: Rng, plain: (v: Rat) => boolean): Rat[] {
@@ -58,6 +96,7 @@ function poured(jugs: Rat[], holds: Rat, least: number, most: number, rng: Rng, 
 
 export function makePour(skill: Pour['skill'], level: Level, rng: Rng): Pour {
   const shade = pick(rng, ALL_SHADES);
+  if (skill === 'bonds' || skill === 'sums' || skill === 'two-digit') return pourCups(skill, level, rng, shade);
   const base = { kind: 'pour' as const, skill, level, shade };
   if (skill === 'percent') {
     const holds = pick(rng, level === 1 ? [200, 400] : level === 2 ? [200, 400, 600] : [300, 400, 500]);
@@ -75,9 +114,9 @@ export function makePour(skill: Pour['skill'], level: Level, rng: Rng): Pour {
     return { ...base, unit: 'ml', holds: rat(holds), jugs, marks, target: rat(target), order: `The jar holds ${holds} ml. Fill it to ${share}%.`, hint: `10% of ${holds} is ${holds / 10}.`, steps: [`10% of ${holds} = ${holds / 10}`, `${share}% of ${holds} = ${target}`, `Pour ${target} ml.`] };
   }
   if (skill === 'decimals') {
-    const sizes = level === 1 ? [rat(1, 2), rat(1, 5), rat(1, 10)] : level === 2 ? [rat(1, 2), rat(1, 5), rat(1, 20), rat(1, 100)] : [rat(1, 4), rat(1, 8), rat(1, 20), rat(1, 200)];
+    const sizes = level === 1 ? [rat(1, 2), rat(1, 5), rat(1, 10)] : level === 2 ? [rat(1, 2), rat(1, 5), rat(1, 20), rat(1, 100)] : [rat(1, 2), rat(1, 4), rat(1, 8), rat(1, 20)];
     const holds = level === 3 ? rat(1) : rat(2);
-    const picked = poured(sizes, holds, level === 1 ? 3 : 3, level === 1 ? 5 : 6, rng, () => true);
+    const picked = poured(sizes, holds, 3, level === 3 ? 4 : 5, rng, () => true);
     const target = sum(picked);
     return { ...base, unit: 'litres', holds, target, jugs: sizes.map((size) => ({ size, label: `${decimal(size)}` })), marks: marksFor(holds, 2, decimal), order: `Fill the jar to exactly ${decimal(target)} litres.`, hint: 'Pour the biggest jug that still fits, then see what is left.', steps: addUp(picked, decimal) };
   }
@@ -106,7 +145,70 @@ function gcdAll(values: number[]): number {
   return values.reduce(gcd);
 }
 
-export function makeMix(level: Level, rng: Rng): Mix {
+const lots = (n: number): string => (n === 2 ? 'twice' : `${n} times`);
+
+type Drops = Pick<Mix, 'answer' | 'fixed' | 'order' | 'hint' | 'steps'>;
+const DROP_COUNT: Record<Level, number> = { 1: 2, 2: 2, 3: 3 };
+
+function countDrops(level: Level, rng: Rng, [a, b, c]: Shade[]): Drops {
+  const most = level === 1 ? 5 : level === 2 ? 9 : 10;
+  const answer = until(() => Array.from({ length: DROP_COUNT[level] }, () => int(rng, 1, most)), (all) => new Set(all).size === all.length);
+  return {
+    answer,
+    fixed: answer.map(() => null),
+    order: `Mix ${answer[0]} drops of ${a}${c ? ',' : ' and'} ${answer[1]} of ${b}${c ? ` and ${answer[2]} of ${c}` : ''}.`.replace(/\b1 drops\b/, '1 drop'),
+    hint: 'Do one colour at a time.',
+    steps: [a!, b!, ...(c ? [c] : [])].map((shade, i) => `${shade}: ${answer[i]}`),
+  };
+}
+
+function restOfDrops(level: Level, rng: Rng, [a, b]: Shade[]): Drops {
+  const total = level === 1 ? 5 : level === 2 ? 10 : 20;
+  const have = int(rng, 1, total - 1);
+  return {
+    answer: [have, total - have],
+    fixed: [have, null],
+    order: `There ${have === 1 ? 'is 1 drop' : `are ${have} drops`} of ${a}. Add ${b} to make ${total} drops altogether.`,
+    hint: `Start at ${have} and count on to ${total}.`,
+    steps: [`${have} and how many more make ${total}?`, `${have} + ${total - have} = ${total}`],
+  };
+}
+
+function timesDrops(skill: 'groups' | 'times', level: Level, rng: Rng, [a, b, c]: Shade[]): Drops {
+  if (level === 3 && skill === 'groups') {
+    const each = int(rng, 2, 8);
+    return { answer: [each, each, each], fixed: [null, null, null], order: `Share ${each * 3} drops equally between ${a}, ${b} and ${c}.`, hint: `What times 3 makes ${each * 3}?`, steps: [`${each * 3} ÷ 3 = ${each}`, `Put in ${each} drops of each colour.`] };
+  }
+  if (level === 3) {
+    const [small, x, y] = [int(rng, 2, 5), int(rng, 2, 3), int(rng, 2, 3)];
+    const parts = 1 + x + x * y;
+    return {
+      answer: [small, small * x, small * x * y],
+      fixed: [null, null, null],
+      order: `Use ${lots(x)} as much ${b} as ${a}, and ${lots(y)} as much ${c} as ${b}. Make ${small * parts} drops altogether.`,
+      hint: `If ${a} is 1 part, ${b} is ${x} parts. How many parts is ${c}?`,
+      steps: [`Parts: 1 + ${x} + ${x * y} = ${parts}`, `One part: ${small * parts} ÷ ${parts} = ${small} drops`, `${b}: ${x} × ${small} = ${small * x} drops`, `${c}: ${x * y} × ${small} = ${small * x * y} drops`],
+    };
+  }
+  const have = skill === 'groups' ? int(rng, 2, 6) : int(rng, 3, 9);
+  const by = skill === 'groups' ? (level === 1 ? 2 : pick(rng, [2, 5, 10])) : level === 1 ? int(rng, 3, 5) : int(rng, 6, 9);
+  return {
+    answer: [have, have * by],
+    fixed: [have, null],
+    order: `There are ${have} drops of ${a}. Add ${lots(by)} as many drops of ${b}.`,
+    hint: by === 2 ? `Double ${have}.` : `That is ${by} lots of ${have}.`,
+    steps: [`${by} × ${have} = ${have * by}`, `Put in ${have * by} drops of ${b}.`],
+  };
+}
+
+export function makeMix(skill: Mix['skill'], level: Level, rng: Rng): Mix {
+  if (skill === 'ratio') return mixRatio(level, rng);
+  const shades = shuffled(rng, ALL_SHADES).slice(0, skill === 'bonds' ? 2 : DROP_COUNT[level]);
+  const plan = skill === 'count' ? countDrops(level, rng, shades) : skill === 'bonds' ? restOfDrops(level, rng, shades) : timesDrops(skill, level, rng, shades);
+  return { kind: 'mix', skill, level, shades, ratio: null, holds: plan.answer.reduce((a, b) => a + b, 0), ...plan };
+}
+
+function mixRatio(level: Level, rng: Rng): Mix {
   const count = level === 3 ? 3 : 2;
   const shades = shuffled(rng, ALL_SHADES).slice(0, count);
   const ratio = until(() => Array.from({ length: count }, () => int(rng, 1, level === 1 ? 4 : 7)), (r) => new Set(r).size === count && gcdAll(r) === 1);
@@ -135,7 +237,31 @@ export function makeMix(level: Level, rng: Rng): Mix {
   };
 }
 
+function lineUpWhole(skill: 'count' | 'place', level: Level, rng: Rng): Line {
+  const count = skill === 'count' && level === 1 ? 3 : 4;
+  const most = skill === 'count' ? [10, 20, 50][level - 1]! : [60, 100, 999][level - 1]!;
+  const least = skill === 'count' ? 1 : level === 3 ? 101 : 11;
+  const values = until(
+    () => {
+      const first = int(rng, least, most);
+      const swapped = skill === 'place' ? Number([...`${first}`].reverse().join('')) : int(rng, least, most);
+      return shuffled(rng, [first, swapped, ...Array.from({ length: count - 2 }, () => int(rng, least, most))]);
+    },
+    (all) => new Set(all).size === count && all.every((n) => n >= least && n <= most) && all.some((n, i) => i > 0 && n < all[i - 1]!),
+  );
+  const shades = shuffled(rng, ALL_SHADES);
+  const start = Math.min(...values);
+  return {
+    kind: 'line-up', skill, level, whole: true,
+    items: values.map((n, i) => ({ value: rat(n), label: `${n}`, shade: shades[i]! })),
+    order: 'Put the bottles in order, smallest number first.',
+    hint: skill === 'count' ? 'Which number comes first when you count?' : `Look at the ${level === 3 ? 'hundreds' : 'tens'} first.`,
+    steps: [`The smallest is ${start}.`, `In order: ${[...values].sort((a, b) => a - b).join(', ')}`],
+  };
+}
+
 export function makeLineUp(skill: Line['skill'], level: Level, rng: Rng): Line {
+  if (skill === 'count' || skill === 'place') return lineUpWhole(skill, level, rng);
   const count = level === 1 ? 4 : 5;
   const value = (): Rat => {
     if (skill === 'decimals') return level === 1 ? rat(int(rng, 1, 19), pick(rng, [10, 20])) : rat(int(rng, 1, 199), pick(rng, [10, 100, 200]));
@@ -159,6 +285,7 @@ export function makeLineUp(skill: Line['skill'], level: Level, rng: Rng): Line {
     kind: 'line-up',
     skill,
     level,
+    whole: false,
     items: compare(items[0]!.value, items[1]!.value) < 0 && items.every((x, i) => i === 0 || compare(items[i - 1]!.value, x.value) < 0) ? [...items].reverse() : items,
     order: 'Put the bottles in order, weakest to strongest.',
     hint: skill === 'decimals' ? 'Compare the tenths first, then the hundredths.' : skill === 'percent' ? 'Turn them all into decimals.' : 'Compare each one with a half.',
@@ -169,9 +296,9 @@ export function makeLineUp(skill: Line['skill'], level: Level, rng: Rng): Line {
 export const BREW = ['pour', 'line-up', 'mix', 'pour', 'spell'] as const;
 export type BrewStep = (typeof BREW)[number];
 export const STEP_SKILLS: Record<Exclude<BrewStep, 'spell'>, readonly string[]> = {
-  pour: ['fraction-sums', 'decimals', 'percent'],
-  mix: ['ratio'],
-  'line-up': ['decimals', 'equivalent', 'percent'],
+  pour: ['bonds', 'sums', 'two-digit', 'fraction-sums', 'decimals', 'percent'],
+  mix: ['count', 'bonds', 'groups', 'times', 'ratio'],
+  'line-up': ['count', 'place', 'decimals', 'equivalent', 'percent'],
 };
 
 export function judgePour(recipe: Pour, level: Rat): { correct: boolean; message: string } {
@@ -182,8 +309,13 @@ export function judgePour(recipe: Pour, level: Rat): { correct: boolean; message
 
 export function judgeMix(recipe: Mix, drops: number[]): { correct: boolean; message: string } {
   if (drops.every((n, i) => n === recipe.answer[i])) return { correct: true, message: 'The colour is just right!' };
+  const { ratio } = recipe;
+  if (!ratio) {
+    const off = drops.findIndex((n, i) => n !== recipe.answer[i]);
+    return { correct: false, message: `There ${drops[off] === 1 ? 'is' : 'are'} ${drops[off]} ${recipe.shades[off]}. It needs ${drops[off]! < recipe.answer[off]! ? 'more' : 'fewer'}.` };
+  }
   const total = drops.reduce((a, b) => a + b, 0);
-  const inRatio = drops.every((n, i) => n * recipe.ratio[0]! === drops[0]! * recipe.ratio[i]!) && total > 0;
+  const inRatio = drops.every((n, i) => n * ratio[0]! === drops[0]! * ratio[i]!) && total > 0;
   if (inRatio) return { correct: false, message: `The ratio is right, but that is ${total} drops, not ${recipe.holds}.` };
   if (total === recipe.holds && drops.length === 2 && drops[0] === recipe.answer[1]) return { correct: false, message: 'Those are swapped. The first number goes with the first colour.' };
   return { correct: false, message: total === recipe.holds ? 'The total is right, but the parts are not in the ratio.' : `That is ${total} drops, and they are not in the ratio yet.` };
@@ -192,5 +324,5 @@ export function judgeMix(recipe: Mix, drops: number[]): { correct: boolean; mess
 export function judgeLineUp(recipe: Line, order: number[]): { correct: boolean; message: string } {
   const bad = order.findIndex((at, i) => i > 0 && compare(recipe.items[order[i - 1]!]!.value, recipe.items[at]!.value) > 0);
   if (bad < 0) return { correct: true, message: 'Perfectly in order!' };
-  return { correct: false, message: `${recipe.items[order[bad - 1]!]!.label} is stronger than ${recipe.items[order[bad]!]!.label}.` };
+  return { correct: false, message: `${recipe.items[order[bad - 1]!]!.label} is ${recipe.whole ? 'more' : 'stronger'} than ${recipe.items[order[bad]!]!.label}.` };
 }

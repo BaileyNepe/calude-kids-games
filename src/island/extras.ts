@@ -17,7 +17,7 @@ function clearSpots(count: number, slack: number, seed: number): { x: number; z:
   const rng = makeRng(seed);
   const spots: { x: number; z: number; turn: number; size: number }[] = [];
   for (let tries = 0; spots.length < count && tries < 4000; tries++) {
-    const [x, z] = [range(rng, -22, 22), range(rng, -20, 20)];
+    const [x, z] = [range(rng, -32, 22), range(rng, -20, 20)];
     if (inland(x, z) < 3 || built(x, z, slack + 0.8) || pathNear(x, z) < slack + 1.4 || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 3.2)) continue;
     spots.push({ x, z, turn: rng() * 6.28, size: range(rng, 0.8, 1.25) });
   }

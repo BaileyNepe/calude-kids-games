@@ -39,6 +39,7 @@ export function parse(raw: string): Rat | null {
     .replace(/[−–]/g, '-')
     .replace(/^[a-z]\s*=\s*/i, '')
     .replace(/[$£€°%,]/g, '')
+    .replace(/(?<=\d)\s*(?:m²|m|c)$/, '')
     .trim();
   const mixed = /^(-?)(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(text);
   if (mixed) {

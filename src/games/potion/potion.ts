@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Cat } from '../../art/cat';
 import { assemble, type Placement } from '../../art/places';
 import { Cell } from '../../engine/cell';
+import { frame, isShort } from '../../engine/frame';
 import { damp, range } from '../../engine/math';
 import { Particles } from '../../engine/particles';
 import { shared } from '../../engine/shared';
@@ -14,7 +15,7 @@ import { add, num, rat, sub, type Rat } from '../../maths/rational';
 import type { Question } from '../../maths/types';
 import type { Cat as CatCard } from '../../save/cats';
 import type { SaveBox } from '../../save/save';
-import { BREW, judgeLineUp, judgeMix, judgePour, makeLineUp, makeMix, makePour, SHADES, STEP_SKILLS, type Line, type Pour, type Recipe } from './recipes';
+import { BREW, judgeLineUp, judgeMix, judgePour, makeLineUp, makeMix, makePour, SHADES, STEP_SKILLS, type Line, type Mix, type Pour, type Recipe } from './recipes';
 
 export type PotionPhase = 'work' | 'cheer' | 'finale' | 'done';
 
@@ -46,7 +47,7 @@ export interface PotionView {
 const JAR = { x: 0, y: -1.15, r: 1.02, h: 3.3 };
 const POT = { x: 3.75, y: -1.35 };
 const CAT_AT = { x: -3.9, y: -1.15 };
-const SPREAD = { wide: 1, narrow: 0.66 };
+const LAYOUT = { wide: { cat: 1, pot: POT.x, size: 1 }, narrow: { cat: 0.66, pot: 2.85, size: 0.6 } };
 const VIEW = { w: 10.6, h: 8.3 };
 
 function backdrop(): THREE.Mesh {
@@ -226,7 +227,7 @@ export class Potion implements World {
     this.pot.position.set(POT.x, POT.y, 0);
     this.scene.add(this.pot);
 
-    const glass = new THREE.MeshBasicMaterial({ color: 0xc4ecff, transparent: true, opacity: 0.3, depthWrite: false });
+    const glass = new THREE.MeshBasicMaterial({ color: 0xc4ecff, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.BackSide });
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(JAR.r, JAR.r, JAR.h + 0.25, 48, 1, true), glass);
     tube.position.y = (JAR.h + 0.25) / 2;
     tube.renderOrder = 3;
@@ -238,11 +239,11 @@ export class Potion implements World {
     const shine = new THREE.Mesh(shineShape, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
     shine.position.set(-0.66, JAR.h * 0.5, JAR.r);
     shine.renderOrder = 5;
-    this.liquid = new THREE.Mesh(new THREE.CylinderGeometry(JAR.r * 0.95, JAR.r * 0.95, 1, 48).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.18, roughness: 0.2 }));
+    this.liquid = new THREE.Mesh(new THREE.CylinderGeometry(JAR.r * 0.95, JAR.r * 0.95, 1, 48).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.42, roughness: 0.2 }));
     this.liquid.position.y = 0.14;
     this.stream = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.06, 1, 14).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, emissive: 0xffffff, emissiveIntensity: 0.2 }));
     this.stream.visible = false;
-    this.swatch = new THREE.Mesh(new THREE.SphereGeometry(0.34, 32, 20), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, emissive: 0xffffff, emissiveIntensity: 0.15 }));
+    this.swatch = new THREE.Mesh(new THREE.SphereGeometry(0.34, 32, 20), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, emissive: 0xffffff, emissiveIntensity: 0.36 }));
     this.swatch.position.set(1.75, 0.5, 0.2);
     const goal = writing('Goal', 0.46, { color: '#2b2350', edge: '#ffffff' });
     goal.position.set(0, 0.62, 0.2);
@@ -285,7 +286,7 @@ export class Potion implements World {
     const skill = nextSkill(learner, Date.now(), Math.random, STEP_SKILLS[kind], this.lastSkill);
     this.lastSkill = skill;
     const level = pitch(learner, skill);
-    const recipe = kind === 'pour' ? makePour(skill as Pour['skill'], level, Math.random) : kind === 'mix' ? makeMix(level, Math.random) : makeLineUp(skill as Line['skill'], level, Math.random);
+    const recipe = kind === 'pour' ? makePour(skill as Pour['skill'], level, Math.random) : kind === 'mix' ? makeMix(skill as Mix['skill'], level, Math.random) : makeLineUp(skill as Line['skill'], level, Math.random);
     this.jar.visible = recipe.kind !== 'line-up';
     this.swatch.visible = recipe.kind === 'mix';
     if (recipe.kind === 'pour') {
@@ -293,18 +294,25 @@ export class Potion implements World {
       for (const { at, label } of recipe.marks) this.mark(num(at) / num(recipe.holds), label);
     }
     if (recipe.kind === 'mix') (this.swatch.material as THREE.MeshStandardMaterial).color.copy(this.blend(recipe.answer, recipe.shades.map((s) => SHADES[s])));
-    this.view.patch({ ...blank, recipe, question: null, drops: recipe.kind === 'mix' ? recipe.fixed.map((n) => n ?? 0) : [] });
+    const drops = recipe.kind === 'mix' ? recipe.fixed.map((n) => n ?? 0) : [];
+    if (recipe.kind === 'mix' && drops.some(Boolean)) this.jarColor.copy(this.blend(drops, recipe.shades.map((s) => SHADES[s])));
+    (this.liquid.material as THREE.MeshStandardMaterial).color.copy(this.jarColor);
+    this.view.patch({ ...blank, recipe, question: null, drops });
   }
 
   private mark(share: number, label: string): void {
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.045), new THREE.MeshBasicMaterial({ color: 0x2b2350, depthTest: false }));
-    line.position.set(JAR.r - 0.22, 0.14 + share * JAR.h, JAR.r);
+    const wide = label ? 0.42 : 0.22;
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(wide, 0.045), new THREE.MeshBasicMaterial({ color: 0x2b2350, depthTest: false }));
+    line.position.set(JAR.r - wide / 2 - 0.01, 0.14 + share * JAR.h, JAR.r);
     line.renderOrder = 6;
+    this.marks.push(line);
+    this.jar.add(line);
+    if (!label) return;
     const text = writing(label, 0.42, { color: '#2b2350', edge: '#ffffff', font: 'plain' });
     text.center.set(0, 0.5);
     text.position.set(JAR.r + 0.12, 0.14 + share * JAR.h, JAR.r);
-    this.marks.push(line, text);
-    this.jar.add(line, text);
+    this.marks.push(text);
+    this.jar.add(text);
   }
 
   private blend(drops: number[], colors: number[]): THREE.Color {
@@ -370,6 +378,7 @@ export class Potion implements World {
     if (!recipe || now.phase !== 'work') return;
     const verdict = recipe.kind === 'pour' ? judgePour(recipe, now.poured) : recipe.kind === 'mix' ? judgeMix(recipe, now.drops) : judgeLineUp(recipe, order);
     if (now.misses === 0) this.save.answer(recipe.skill, verdict.correct, now.hinted);
+    if (now.misses === 1 && verdict.correct) this.save.mend();
     if (!verdict.correct) {
       sound.play('wrong');
       this.view.patch({ misses: now.misses + 1, message: verdict.message, right: false });
@@ -390,7 +399,7 @@ export class Potion implements World {
     this.view.patch({ phase: 'cheer', message, right: true, question: null, coins: now.coins + (clean ? 15 : 10), clean: now.clean + (clean ? 1 : 0) });
     const tint = recipe?.kind === 'line-up' ? SHADES[recipe.items[0]!.shade] : recipe ? this.jarColor.getHex() : 0xb48bf0;
     this.soup.lerp(new THREE.Color(tint), 0.65);
-    const top = new THREE.Vector3(this.potX, POT.y + 2, 1);
+    const top = new THREE.Vector3(this.potX, this.over(2), 1);
     this.sparks.burst(top, 34, [tint, 0xffffff, 0xffe066], 'star', 0.5, 3.4, 1.3, -2);
     this.sparks.burst(top, 12, [0xffffff, tint], 'bubble', 0.36, 1.6, 1.8, 1.4);
     if (recipe?.kind !== 'line-up' && recipe) this.view.patch({ poured: rat(0), pours: [], drops: now.drops.map(() => 0) });
@@ -402,7 +411,7 @@ export class Potion implements World {
     this.jar.visible = false;
     sound.play('chest');
     this.flask = assemble([{ name: 'Potion_2', size: 8 }]);
-    this.flask.position.set(this.potX, POT.y + 1.6, 1);
+    this.flask.position.set(this.potX, this.over(1.6), 1);
     this.scene.add(this.flask);
     this.finale = 0.001;
   }
@@ -412,7 +421,7 @@ export class Potion implements World {
     const t = this.finale;
     if (this.flask) {
       const go = THREE.MathUtils.smoothstep(t, 0.2, 1.7);
-      this.flask.position.set(this.potX + (this.catX + 1.4 - this.potX) * go, POT.y + 1.6 + Math.sin(go * Math.PI) * 1.7 - go * 1.2, 1);
+      this.flask.position.set(this.potX + (this.catX + 1.4 - this.potX) * go, this.over(1.6) + Math.sin(go * Math.PI) * 1.7 - go * 1.2, 1);
       this.flask.rotation.z = go * 1.1;
       if (t > 2.3) {
         const at = new THREE.Vector3(this.catX, CAT_AT.y + 1, 1.5);
@@ -493,7 +502,7 @@ export class Potion implements World {
     this.bubbleIn -= dt;
     if (this.bubbleIn < 0) {
       this.bubbleIn = now.phase === 'cheer' ? 0.05 : 0.2;
-      const at = new THREE.Vector3(this.potX + range(Math.random, -0.75, 0.75), POT.y + 1.95, 1);
+      const at = new THREE.Vector3(this.potX + range(Math.random, -0.75, 0.75) * this.pot.scale.x, this.over(1.95), 1);
       this.sparks.add({ at, going: [0, range(Math.random, 0.5, 1.2), 0], color: broth.color.clone().lerp(new THREE.Color(0xffffff), 0.4).getHex(), size: range(Math.random, 0.12, 0.34), life: 1.5, shape: 'bubble' });
       if (Math.random() < 0.4) this.sparks.add({ at, going: [0.1, 0.7, 0], color: broth.color.clone().lerp(new THREE.Color(0xffffff), 0.6).getHex(), size: 0.7, life: 2, shape: 'puff', grow: 1 });
     }
@@ -502,23 +511,28 @@ export class Potion implements World {
     this.sparks.update(dt);
   }
 
+  private over(rise: number): number {
+    return POT.y + rise * this.pot.scale.y;
+  }
+
   resize(w: number, h: number): void {
     const aspect = w / h;
     const narrow = aspect < 0.9;
     const width = narrow ? 7.4 : VIEW.w;
-    const spread = narrow ? SPREAD.narrow : SPREAD.wide;
-    this.potX = POT.x * spread;
-    this.catX = CAT_AT.x * spread;
+    const layout = narrow ? LAYOUT.narrow : LAYOUT.wide;
+    this.potX = layout.pot;
+    this.catX = CAT_AT.x * layout.cat;
     this.pot.position.x = this.potX;
-    this.pot.scale.setScalar(narrow ? 0.72 : 1);
+    this.pot.scale.setScalar(layout.size);
     if (this.view.get().phase !== 'finale') this.cat.object.position.x = this.catX;
     const tall = Math.max(VIEW.h, width / aspect);
     this.camera.top = tall / 2;
     this.camera.bottom = -tall / 2;
     this.camera.left = (-tall * aspect) / 2;
     this.camera.right = (tall * aspect) / 2;
-    this.camera.position.y = narrow ? 0.7 : -0.25;
-    this.camera.updateProjectionMatrix();
+    this.jar.scale.setScalar(0.86);
+    this.camera.position.y = narrow ? 0.7 : isShort(w, h) ? -0.55 : 0.45;
+    frame(this.camera, w, h);
     shared.uViewHeight.value = h;
   }
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Picture as Shape, Question } from '../maths/types';
+import type { Picture as Shape, Question, Thing } from '../maths/types';
 
 const INK = '#2b2350';
 const label = (x: number, y: number, text: string, extra: Record<string, unknown> = {}): ReactNode => (
@@ -110,7 +110,7 @@ export function Grid({ size, points, line, onPick, picked }: { size: number; poi
 
 function RightTriangle({ a, b, c }: Extract<Shape, { type: 'right-triangle' }>): ReactNode {
   return (
-    <svg viewBox="0 0 260 160" role="img" aria-label={`A right-angled triangle. Short sides ${a} and ${b}, long side ${c}`}>
+    <svg viewBox="0 0 260 160" role="img" aria-label={`A right-angled triangle. Short sides ${a} and ${b}${c ? `, long side ${c}` : ''}`}>
       <path d="M56 18V130H216z" fill="#ffe9a6" stroke="#e39a00" strokeWidth="4" strokeLinejoin="round" />
       <path d="M56 112h18v18" fill="none" stroke={INK} strokeWidth="2.5" />
       {label(38, 80, a)}
@@ -134,15 +134,174 @@ function Ratio({ parts, each }: Extract<Shape, { type: 'ratio' }>): ReactNode {
   );
 }
 
+const THING: Record<Thing, ReactNode> = {
+  shell: <><path d="M20 35C8 33 3 22 6 14 9 6 15 4 20 4s11 2 14 10c3 8-2 19-14 21z" fill="#ffb3cd" /><path d="M20 34V6M20 34L11 8M20 34L29 8M15 35h10" fill="none" /></>,
+  star: <path d="M20 3.5l5 10.6 11.6 1.5-8.5 8 2.1 11.5L20 29.5 9.8 35.1l2.1-11.5-8.5-8L15 14.1z" fill="#ffd23e" />,
+  fish: <><path d="M27 20l9-8v16z" fill="#ff9b52" /><path d="M3 20c5-10 18-12 26 0-8 12-21 10-26 0z" fill="#ffb648" /><circle cx="11" cy="18" r="1.6" fill={INK} /></>,
+  apple: <><path d="M20 11c-3-4-15-4-15 8 0 9 6 17 11 17 2 0 3-1 4-1s2 1 4 1c5 0 11-8 11-17 0-12-12-12-15-8z" fill="#ff6f7d" /><path d="M20 11c0-4 1-6 4-8" fill="none" /><path d="M23 7c2-4 6-4 9-3-1 4-5 5-9 3z" fill="#7bd389" /></>,
+  flower: <>{[0, 72, 144, 216, 288].map((turn) => <ellipse key={turn} cx="20" cy="10" rx="6.5" ry="8" fill="#b99cf5" transform={`rotate(${turn} 20 20)`} />)}<circle cx="20" cy="20" r="5.5" fill="#ffd23e" /></>,
+};
+
+function Things({ groups, thing, gone = 0 }: Extract<Shape, { type: 'things' }>): ReactNode {
+  const across = groups.length === 1 ? 5 : Math.min(5, Math.max(...groups));
+  const rows = Math.ceil(Math.max(...groups) / across);
+  const [wide, high] = [across * 44 + 16, rows * 44 + 16];
+  const perLine = groups.length === 1 ? 1 : wide > 150 ? 1 : 2;
+  const lines = Math.ceil(groups.length / perLine);
+  const total = groups.reduce((a, b) => a + b, 0);
+  return (
+    <svg viewBox={`0 0 ${perLine * (wide + 12) + 4} ${lines * (high + 12) + 4}`} role="img" aria-label={groups.length > 1 ? `${groups.length} groups: ${groups.join(' and ')}` : `${total} ${thing}s${gone ? ` with ${gone} crossed out` : ''}`}>
+      {groups.map((count, g) => (
+        <g key={g} transform={`translate(${8 + (g % perLine) * (wide + 12)} ${8 + Math.floor(g / perLine) * (high + 12)})`}>
+          <rect width={wide} height={high} rx="16" fill="#fff" stroke="#c9dcf0" strokeWidth="3" />
+          {Array.from({ length: count }, (_, i) => (
+            <g key={i} transform={`translate(${10 + (i % across) * 44} ${10 + Math.floor(i / across) * 44})`} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" opacity={i >= count - gone ? 0.45 : 1}>
+              {THING[thing]}
+              {i >= count - gone && <path d="M5 5l30 30M35 5L5 35" stroke="#e8455f" strokeWidth="4.5" fill="none" />}
+            </g>
+          ))}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function Frame({ filled, more = 0, size }: Extract<Shape, { type: 'frame' }>): ReactNode {
+  const frames = size === 20 ? 2 : 1;
+  const rows = size === 5 ? 1 : 2;
+  return (
+    <svg viewBox={`0 0 ${frames * 206 + 4} ${rows * 38 + 12}`} role="img" aria-label={`${filled} dots${more ? ` and ${more} more` : ''} in ${frames === 2 ? 'two boxes of ten' : `a box of ${size}`}`}>
+      {Array.from({ length: size }, (_, i) => {
+        const [x, y] = [6 + Math.floor(i / 10) * 206 + (i % 5) * 38, 6 + (Math.floor(i / 5) % 2) * 38];
+        return (
+          <g key={i}>
+            <rect x={x} y={y} width="38" height="38" fill="#fff" stroke={INK} strokeWidth="2.5" />
+            {i < filled + more && <circle cx={x + 19} cy={y + 19} r="12.5" fill={i < filled ? '#ff6f7d' : '#18b8b0'} />}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function Blocks({ tens, ones }: Extract<Shape, { type: 'blocks' }>): ReactNode {
+  const start = tens * 24 + 26;
+  return (
+    <svg viewBox={`0 0 ${start + 60} 154`} role="img" aria-label={`${tens} long blocks of ten and ${ones} little blocks`}>
+      {Array.from({ length: tens }, (_, t) => Array.from({ length: 10 }, (_, i) => <rect key={`${t}-${i}`} x={8 + t * 24} y={6 + i * 14} width="16" height="14" fill="#8fc8ff" stroke={INK} strokeWidth="1.8" />))}
+      {Array.from({ length: ones }, (_, i) => <rect key={i} x={start + (i % 2) * 24} y={132 - Math.floor(i / 2) * 22} width="16" height="14" fill="#ffd23e" stroke={INK} strokeWidth="1.8" />)}
+    </svg>
+  );
+}
+
+const corners = (n: number, turn = 0, r = 58): string => Array.from({ length: n }, (_, i) => `${(80 + Math.sin(turn + (i / n) * Math.PI * 2) * r).toFixed(1)},${(72 - Math.cos(turn + (i / n) * Math.PI * 2) * r).toFixed(1)}`).join(' ');
+
+function Figure({ shape }: Extract<Shape, { type: 'shape' }>): ReactNode {
+  const body = { fill: '#9fe3dd', stroke: INK, strokeWidth: 4, strokeLinejoin: 'round' as const };
+  const side = { ...body, fill: '#5cc4bc' };
+  const top = { ...body, fill: '#cdf4f0' };
+  const drawn: Record<typeof shape, ReactNode> = {
+    circle: <circle cx="80" cy="72" r="56" {...body} />,
+    triangle: <polygon points={corners(3, 0, 64)} {...body} />,
+    square: <rect x="28" y="20" width="104" height="104" {...body} />,
+    rectangle: <rect x="10" y="38" width="140" height="68" {...body} />,
+    pentagon: <polygon points={corners(5)} {...body} />,
+    hexagon: <polygon points={corners(6, Math.PI / 6)} {...body} />,
+    octagon: <polygon points={corners(8, Math.PI / 8)} {...body} />,
+    cube: <><path d="M28 50h72v72H28z" {...body} /><path d="M28 50l28-28h72l-28 28z" {...top} /><path d="M100 50l28-28v72l-28 28z" {...side} /></>,
+    cuboid: <><path d="M8 62h106v52H8z" {...body} /><path d="M8 62l32-28h106l-32 28z" {...top} /><path d="M114 62l32-28v52l-32 28z" {...side} /></>,
+    sphere: <><circle cx="80" cy="72" r="56" {...body} /><path d="M24 72c0 20 112 20 112 0" fill="none" stroke={INK} strokeWidth="2.5" strokeDasharray="6 6" /><ellipse cx="60" cy="46" rx="15" ry="9" fill="#fff" fillOpacity="0.75" transform="rotate(-32 60 46)" /></>,
+    cylinder: <><path d="M36 32v80c0 22 88 22 88 0V32" {...body} /><ellipse cx="80" cy="32" rx="44" ry="16" {...top} /></>,
+    cone: <><path d="M80 10L32 112c4 24 92 24 96 0z" {...body} /><path d="M32 112c4-20 92-20 96 0" fill="none" stroke={INK} strokeWidth="2.5" strokeDasharray="6 6" /></>,
+    pyramid: <><path d="M80 12L20 108l72 24z" {...body} /><path d="M80 12l12 120 50-34z" {...side} /></>,
+  };
+  return <svg viewBox="0 0 160 144" role="img" aria-label="A shape to look at">{drawn[shape]}</svg>;
+}
+
+function Clock({ hour, minute }: Extract<Shape, { type: 'clock' }>): ReactNode {
+  const hand = (turn: number, long: number, wide: number, color: string): ReactNode => <path d={`M100 100L${(100 + Math.sin(turn) * long).toFixed(1)} ${(100 - Math.cos(turn) * long).toFixed(1)}`} stroke={color} strokeWidth={wide} strokeLinecap="round" />;
+  return (
+    <svg viewBox="0 0 200 200" role="img" aria-label={`A clock. The short hand is ${minute ? `between ${hour} and ${(hour % 12) + 1}` : `on ${hour}`} and the long hand is on ${minute / 5 || 12}`}>
+      <circle cx="100" cy="100" r="92" fill="#fff" stroke={INK} strokeWidth="6" />
+      {Array.from({ length: 60 }, (_, i) => {
+        const turn = (i / 60) * Math.PI * 2;
+        const [s, c] = [Math.sin(turn), Math.cos(turn)];
+        return <path key={i} d={`M${100 + s * 86} ${100 - c * 86}L${100 + s * (i % 5 ? 82 : 78)} ${100 - c * (i % 5 ? 82 : 78)}`} stroke={INK} strokeWidth={i % 5 ? 1.2 : 3} />;
+      })}
+      {Array.from({ length: 12 }, (_, i) => label(100 + Math.sin(((i + 1) / 6) * Math.PI) * 65, 107 - Math.cos(((i + 1) / 6) * Math.PI) * 65, `${i + 1}`, { fontSize: 19 }))}
+      {hand(((hour % 12) + minute / 60) * (Math.PI / 6), 32, 8, '#ff6f7d')}
+      {hand((minute / 30) * Math.PI, 52, 5, INK)}
+      <circle cx="100" cy="100" r="6" fill={INK} />
+    </svg>
+  );
+}
+
+const COIN: Record<number, { r: number; face: string; edge: string }> = {
+  10: { r: 24, face: '#e8a06a', edge: '#b4693a' },
+  20: { r: 27, face: '#dfe5ee', edge: '#9aa6ba' },
+  50: { r: 30, face: '#dfe5ee', edge: '#9aa6ba' },
+  100: { r: 28, face: '#ffd968', edge: '#d49a1c' },
+  200: { r: 32, face: '#ffd968', edge: '#d49a1c' },
+};
+
+export function Coin({ cents }: { cents: number }): ReactNode {
+  const { r, face, edge } = COIN[cents]!;
+  return (
+    <g>
+      <circle r={r} fill={edge} stroke={INK} strokeWidth="2.5" />
+      <circle r={r - 5} fill={face} />
+      <text y="6.5" textAnchor="middle" fontSize="18" fontWeight="700" fill={INK}>{cents >= 100 ? `$${cents / 100}` : `${cents}c`}</text>
+    </g>
+  );
+}
+
+function Coins({ cents }: Extract<Shape, { type: 'coins' }>): ReactNode {
+  return (
+    <svg viewBox={`0 0 ${cents.length * 72 + 8} 76`} role="img" aria-label={`Coins: ${cents.map((c) => (c >= 100 ? `$${c / 100}` : `${c} cents`)).join(', ')}`}>
+      {cents.map((c, i) => <g key={i} transform={`translate(${40 + i * 72} 38)`}><Coin cents={c} /></g>)}
+    </svg>
+  );
+}
+
+function Tiles({ wide, high, labels, squares, missing }: Extract<Shape, { type: 'tiles' }>): ReactNode {
+  const cell = Math.min(220 / wide, 120 / high);
+  const [w, h] = [wide * cell, high * cell];
+  const left = (300 - w) / 2;
+  const [cw, ch] = missing ? [missing[0] * cell, missing[1] * cell] : [0, 0];
+  const edge = missing ? `M${left} 8H${left + w - cw}V${8 + ch}H${left + w}V${8 + h}H${left}z` : `M${left} 8H${left + w}V${8 + h}H${left}z`;
+  return (
+    <svg viewBox={`0 0 300 ${h + (labels ? 36 : 16)}`} role="img" aria-label={squares ? `${high} rows of ${wide} squares` : `A rectangle, ${labels?.join(' by ') ?? ''}${missing ? ', with one corner cut out' : ''}`}>
+      <path d={edge} fill="#c8efb4" stroke={INK} strokeWidth="3" strokeLinejoin="round" />
+      {squares && Array.from({ length: wide - 1 }, (_, i) => <path key={`x${i}`} d={`M${left + (i + 1) * cell} 8v${h}`} stroke={INK} strokeWidth="2" />)}
+      {squares && Array.from({ length: high - 1 }, (_, i) => <path key={`y${i}`} d={`M${left} ${8 + (i + 1) * cell}h${w}`} stroke={INK} strokeWidth="2" />)}
+      {missing && <path d={`M${left + w - cw} 8h${cw}v${ch}`} fill="none" stroke={INK} strokeWidth="2.5" strokeDasharray="6 6" />}
+      {labels && label(left + w / 2, h + 28, labels[0])}
+      {labels && label(left - 8, 13 + h / 2, labels[1], { textAnchor: 'end' })}
+    </svg>
+  );
+}
+
 export function Picture({ picture }: { picture: Shape }): ReactNode {
   switch (picture.type) {
     case 'bar': return <Bar {...picture} />;
+    case 'cut': return <Bar {...picture} type="bar" />;
     case 'line': return <Line {...picture} />;
     case 'angles': return <Angles {...picture} />;
     case 'grid': return <Grid {...picture} />;
     case 'right-triangle': return <RightTriangle {...picture} />;
     case 'ratio': return <Ratio {...picture} />;
+    case 'things': return <Things {...picture} />;
+    case 'frame': return <Frame {...picture} />;
+    case 'blocks': return <Blocks {...picture} />;
+    case 'shape': return <Figure {...picture} />;
+    case 'clock': return <Clock {...picture} />;
+    case 'coins': return <Coins {...picture} />;
+    case 'tiles': return <Tiles {...picture} />;
   }
 }
 
-export const showsWithQuestion = (q: Question): boolean => q.picture?.type === 'angles' || q.picture?.type === 'right-triangle';
+const HELPERS: readonly Shape['type'][] = ['bar', 'line', 'grid', 'ratio'];
+const working = (picture: Shape): boolean => picture.type === 'frame' && picture.more !== undefined;
+
+export const showsWithQuestion = ({ picture }: Question): boolean => picture !== undefined && !HELPERS.includes(picture.type) && !working(picture);
+export const showsWithHint = ({ picture }: Question): boolean => picture !== undefined && working(picture);

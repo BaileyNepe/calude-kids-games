@@ -84,7 +84,7 @@ export class Stage {
   }
 }
 
-export function disposeScene(scene: THREE.Scene): void {
+export function disposeScene(scene: THREE.Object3D): void {
   scene.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (mesh.geometry && !mesh.geometry.userData.shared) mesh.geometry.dispose();

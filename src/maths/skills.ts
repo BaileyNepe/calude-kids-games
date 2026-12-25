@@ -1,40 +1,11 @@
-import { add, compare, decimal, div, fraction, hcf, mul, num, rat, same, sub, type Rat } from './rational';
-import type { Draft, Level, Mistake, Skill } from './types';
+import { AREA, FIRST_SKILLS, HALVES, MEASURE_SKILLS, SHAPES } from './early';
+import { add, compare, decimal, div, fraction, hcf, mul, num, rat, same, sub } from './rational';
+import { carries, flip, int, noCarry, pick, shuffled, slip, smallFromBig, until, type Rng } from './tools';
+import type { Draft, Level, Skill } from './types';
 
-type Rng = () => number;
-const int = (rng: Rng, lo: number, hi: number): number => lo + Math.floor(rng() * (hi - lo + 1));
-const pick = <T>(rng: Rng, items: readonly T[]): T => items[Math.floor(rng() * items.length)]!;
-const flip = (rng: Rng): boolean => rng() < 0.5;
-
-function until<T>(make: () => T, ok: (value: T) => boolean): T {
-  for (let i = 0; i < 500; i++) {
-    const value = make();
-    if (ok(value)) return value;
-  }
-  throw new Error('No question fits these rules');
-}
-
-function shuffled<T>(rng: Rng, items: readonly T[]): T[] {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [out[i], out[j]] = [out[j]!, out[i]!];
-  }
-  return out;
-}
-
-const slip = (value: number | Rat, why: string): Mistake => ({ value: typeof value === 'number' ? rat(value) : value, why });
 const neg = (n: number): string => (n < 0 ? `(${n})` : `${n}`);
 const signed = (n: number): string => (n < 0 ? `- ${-n}` : `+ ${n}`);
 const term = (k: number, x = 'x'): string => (k === 1 ? x : k === -1 ? `-${x}` : `${k}${x}`);
-
-function columns(a: number, b: number, f: (x: number, y: number) => number): number {
-  let out = 0;
-  for (let p = 1; p <= Math.max(a, b); p *= 10) out += f(Math.floor(a / p) % 10, Math.floor(b / p) % 10) * p;
-  return out;
-}
-const noCarry = (a: number, b: number): number => columns(a, b, (x, y) => (x + y) % 10);
-const smallFromBig = (a: number, b: number): number => columns(a, b, (x, y) => Math.abs(x - y));
 
 function addSub(level: Level, rng: Rng): Draft {
   const plus = flip(rng);
@@ -47,7 +18,7 @@ function addSub(level: Level, rng: Rng): Draft {
       if (level === 3) y = Math.round(y / 10) * 10;
       return [Math.max(x, y), Math.min(x, y)];
     },
-    ([x, y]) => (plus ? noCarry(x, y) !== x + y : smallFromBig(x, y) !== x - y) && x - y > s && (level < 2 || x % 10 !== 0) && (level !== 3 || (y / 10) % 10 !== 0),
+    ([x, y]) => (plus ? noCarry(x, y) !== x + y : smallFromBig(x, y) !== x - y) && x - y > s && (level < 2 || x % 10 !== 0) && (level !== 3 || (y / 10) % 10 !== 0) && (level > 1 || carries(x, y, plus) === 1),
   );
   const A = rat(a, s);
   const B = rat(b, s);
@@ -98,22 +69,30 @@ function times(level: Level, rng: Rng): Draft {
       steps: [`${a} × 5 = ${a * 5}`, `${a} × ${b - 5} = ${a * (b - 5)}`, `${a * 5} + ${a * (b - 5)} = ${a * b}`],
     };
   }
-  if (level === 2 || flip(rng)) {
-    const a = until(() => int(rng, 13, level === 2 ? 98 : 67), (n) => n % 10 > 1);
-    const b = level === 2 ? int(rng, 3, 9) : until(() => int(rng, 12, 45), (n) => n % 10 > 1);
+  if (level === 2) {
+    const a = until(() => int(rng, 13, 98), (n) => n % 10 > 1);
+    const b = int(rng, 3, 9);
     const ta = a - (a % 10);
-    const tb = b - (b % 10);
-    const mistakes =
-      level === 2
-        ? [slip(ta * b + (a % 10), `You multiplied the ${ta} but not the ${a % 10}.`), slip(ta * b, `Do not forget the ${a % 10} ones.`)]
-        : [slip(ta * tb + (a % 10) * (b % 10), 'Only two of the four boxes were added. Every part of one number times every part of the other.'), slip(a * (b % 10) + (a * tb) / 10, `The ${tb / 10} in ${b} is worth ${tb}, not ${tb / 10}.`)];
     return {
       kind: 'number',
       prompt: `${a} × ${b}`,
       answer: rat(a * b),
-      mistakes,
+      mistakes: [slip(ta * b + (a % 10), `You multiplied the ${ta} but not the ${a % 10}.`), slip(ta * b, `Do not forget the ${a % 10} ones.`)],
       hint: `Split ${a} into ${ta} and ${a % 10}.`,
       steps: [`${ta} × ${b} = ${ta * b}`, `${a % 10} × ${b} = ${(a % 10) * b}`, `${ta * b} + ${(a % 10) * b} = ${a * b}`],
+    };
+  }
+  if (flip(rng)) {
+    const a = until(() => int(rng, 13, 35), (n) => n % 10 > 1);
+    const b = pick(rng, [11, 12, 15, 21]);
+    const [tens, ones] = [b - (b % 10), b % 10];
+    return {
+      kind: 'number',
+      prompt: `${a} × ${b}`,
+      answer: rat(a * b),
+      mistakes: [slip((a - (a % 10)) * tens + (a % 10) * ones, 'Only two of the four boxes were added. Every part of one number times every part of the other.'), slip(a * ones + (a * tens) / 10, `The ${tens / 10} in ${b} is worth ${tens}, not ${tens / 10}.`), slip(a * tens, `Do not forget the other ${ones} lot${ones > 1 ? 's' : ''} of ${a}.`)],
+      hint: `Split ${b} into ${tens} and ${ones}.`,
+      steps: [`${a} × ${tens} = ${a * tens}`, `${a} × ${ones} = ${a * ones}`, `${a * tens} + ${a * ones} = ${a * b}`],
     };
   }
   const a = int(rng, 2, 9);
@@ -274,7 +253,7 @@ function fractionSums(level: Level, rng: Rng): Draft {
     };
   }
   if (level === 2) {
-    const [[a, b], [c, d]] = until(() => [pick(rng, EASY), pick(rng, EASY)] as const, ([p, q]) => p[1] !== q[1] && p[1] * q[1] <= 48);
+    const [[a, b], [c, d]] = until(() => [pick(rng, EASY), pick(rng, EASY)] as const, ([p, q]) => p[1] !== q[1] && (p[1] * q[1]) / hcf(p[1], q[1]) <= 24);
     const l = (b * d) / hcf(b, d);
     const plus = flip(rng) || a * d <= c * b;
     const answer = plus ? add(rat(a, b), rat(c, d)) : sub(rat(a, b), rat(c, d));
@@ -335,20 +314,31 @@ function fractionOf(level: Level, rng: Rng): Draft {
   };
 }
 
+function percentWorking(p: number, base: number): [string, string] {
+  const part = (base * p) / 100;
+  if (p === 50) return ['50% is a half.', `${base} ÷ 2 = ${part}`];
+  if (p === 25) return ['25% is a quarter.', `${base} ÷ 4 = ${part}`];
+  if (p === 75) return [`50% is ${base / 2} and 25% is ${base / 4}`, `${base / 2} + ${base / 4} = ${part}`];
+  if (p === 10) return ['10% is one tenth.', `${base} ÷ 10 = ${part}`];
+  const ten = base / 10;
+  if (p === 5) return [`10% of ${base} is ${ten}`, `5% is half of that: ${ten} ÷ 2 = ${part}`];
+  const lots = Math.floor(p / 10);
+  if (p % 10 === 0) return [`10% of ${base} is ${ten}`, `${p}% is ${lots} lots of 10%: ${lots} × ${ten} = ${part}`];
+  return [`10% of ${base} is ${ten}, so 5% is ${ten / 2}`, lots === 1 ? `${p}% is 10% + 5%: ${ten} + ${ten / 2} = ${part}` : `${p}% is ${lots} lots of 10% and one 5%: ${lots * ten} + ${ten / 2} = ${part}`];
+}
+
 function percent(level: Level, rng: Rng): Draft {
   const p = level === 1 ? pick(rng, [10, 25, 50, 20]) : pick(rng, [5, 15, 30, 35, 40, 60, 75, 80]);
-  const base = until(() => int(rng, 2, level === 1 ? 20 : 45) * 10, (b) => (b * p) % 100 === 0 && b !== 100);
+  const base = until(() => int(rng, 2, level === 2 ? 24 : 20) * 10, (b) => (b * p) % 100 === 0 && b !== 100 && (p % 25 !== 0 || b % 4 === 0));
   const part = (base * p) / 100;
-  const ten = decimal(rat(base, 10));
-  const work =
-    p === 50 ? [`50% is a half.`, `${base} ÷ 2 = ${part}`] : p === 25 ? ['25% is a quarter.', `${base} ÷ 4 = ${part}`] : p === 10 ? ['10% is one tenth.', `${base} ÷ 10 = ${part}`] : [`10% of ${base} is ${ten}`, `${p}% is ${decimal(rat(p, 10))} lots of 10%: ${decimal(rat(p, 10))} × ${ten} = ${part}`];
+  const work = percentWorking(p, base);
   if (level < 3) {
     return {
       kind: 'number',
       prompt: `${p}% of ${base}`,
       answer: rat(part),
       mistakes: [slip(rat(base, p), `Dividing by ${p} only works for 10%.`), slip(base - part, `That is what is left after taking ${p}% away.`), slip(rat(base, 10), 'That is 10%.')],
-      hint: p === 50 ? '50% means a half.' : p === 25 ? '25% means a quarter. Halve it, then halve it again.' : p === 10 ? '10% means one tenth.' : `Find 10% first. That is ${ten}.`,
+      hint: p === 50 ? '50% means a half.' : p === 25 ? '25% means a quarter. Halve it, then halve it again.' : p === 10 ? '10% means one tenth.' : p === 75 ? '75% means a half and a quarter together.' : p === 5 ? 'Find 10% first, then halve it.' : `Find 10% first. That is ${base / 10}.`,
       steps: [...work, `So ${p}% of ${base} is ${part}`],
     };
   }
@@ -693,8 +683,7 @@ function sequences(level: Level, rng: Rng): Draft {
   const at = (n: number): number => a + d * (n - 1);
   if (level === 1) {
     if (flip(rng)) {
-      const k = pick(rng, [2, 3]);
-      const s = int(rng, 2, 5);
+      const [s, k] = until<[number, number]>(() => [int(rng, 1, 6), pick(rng, [2, 3])], ([start, by]) => start * by ** 4 <= 100);
       const list = [s, s * k, s * k * k, s * k ** 3];
       return {
         kind: 'number',
@@ -717,7 +706,7 @@ function sequences(level: Level, rng: Rng): Draft {
   const list = [1, 2, 3, 4].map(at).join(', ');
   const zero = a - d;
   if (level === 2) {
-    const n = pick(rng, [10, 20, 50]);
+    const n = pick(rng, [10, 11, 20].filter((k) => Math.abs(d) * (k - 1) <= 100));
     return {
       kind: 'number',
       prompt: `${list}, ... What is the ${n}th number?`,
@@ -778,9 +767,24 @@ function powers(level: Level, rng: Rng): Draft {
       steps: [`${n} × ${n} = ${n * n}`, `${n * n} × ${n} = ${n ** 3}`, `${n}³ = ${n ** 3}`],
     };
   }
-  const [a0, b0, c0] = pick(rng, [[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25]] as const);
-  const k = c0 === 5 ? int(rng, 1, 4) : 1;
-  const [a, b, c] = [a0 * k, b0 * k, c0 * k];
+  if (flip(rng)) {
+    const n = int(rng, 3, 11);
+    const inside = until(() => int(rng, n * n + 1, (n + 1) ** 2 - 1), (v) => v % 10 !== 0);
+    const pair = (lo: number): string => `${lo} and ${lo + 1}`;
+    return {
+      kind: 'text',
+      prompt: `√${inside} is between which two whole numbers?`,
+      answer: pair(n),
+      wrong: [
+        { label: pair(n - 1), why: `${n} × ${n} = ${n * n}, which is still less than ${inside}.` },
+        { label: pair(n + 1), why: `${n + 1} × ${n + 1} = ${(n + 1) ** 2}, which is already more than ${inside}.` },
+        { label: pair(Math.floor(inside / 2)), why: 'A square root is not half. What number times itself gets close?' },
+      ],
+      hint: 'Which square numbers are just below and just above it?',
+      steps: [`${n} × ${n} = ${n * n}`, `${n + 1} × ${n + 1} = ${(n + 1) ** 2}`, `${inside} is in between, so √${inside} is between ${pair(n)}`],
+    };
+  }
+  const [a, b, c] = pick(rng, [[3, 4, 5], [4, 3, 5], [6, 8, 10], [8, 6, 10], [5, 12, 13], [12, 5, 13]] as const);
   const findLong = flip(rng);
   return {
     kind: 'number',
@@ -901,9 +905,9 @@ function detective(level: Level, rng: Rng): Draft {
     };
   }
   if (level === 2) {
-    const [a, x, b] = [int(rng, 2, 6), int(rng, 3, 9), int(rng, 3, 12)];
-    const c = a * x + b;
     const bad = int(rng, 1, 2);
+    const [a, x, b] = until(() => [int(rng, 2, 6), int(rng, 3, 9), int(rng, 3, 12)] as const, ([p, , r]) => bad === 2 || (2 * r) % p === 0);
+    const c = a * x + b;
     const mid = bad === 1 ? c + b : c - b;
     const end = bad === 2 ? rat(mid - a) : rat(mid, a);
     return {
@@ -932,6 +936,7 @@ function detective(level: Level, rng: Rng): Draft {
 }
 
 export const SKILLS: readonly Skill[] = [
+  ...FIRST_SKILLS,
   { id: 'add-sub', name: 'Adding and taking away', strand: 'Number', ages: [9, 10, 11], make: addSub },
   { id: 'times', name: 'Times', strand: 'Number', ages: [9, 10, 12], make: times },
   { id: 'divide', name: 'Dividing', strand: 'Number', ages: [9, 10, 12], make: divide },
@@ -940,6 +945,7 @@ export const SKILLS: readonly Skill[] = [
   { id: 'negatives', name: 'Negative numbers', strand: 'Number', ages: [10, 12, 13], make: negatives },
   { id: 'operations', name: 'Order of operations', strand: 'Number', ages: [10, 11, 12], make: operations },
   { id: 'powers', name: 'Powers and roots', strand: 'Number', ages: [10, 12, 14], make: powers },
+  HALVES,
   { id: 'equivalent', name: 'Equal fractions', strand: 'Fractions', ages: [9, 10, 11], make: equivalent },
   { id: 'fraction-of', name: 'Fractions of amounts', strand: 'Fractions', ages: [9, 10, 12], make: fractionOf },
   { id: 'fraction-sums', name: 'Fraction sums', strand: 'Fractions', ages: [9, 11, 13], make: fractionSums },
@@ -949,7 +955,10 @@ export const SKILLS: readonly Skill[] = [
   { id: 'equations', name: 'Solving equations', strand: 'Algebra', ages: [11, 12, 14], make: equations },
   { id: 'expressions', name: 'Algebra', strand: 'Algebra', ages: [11, 12, 13], make: expressions },
   { id: 'graphs', name: 'Graphs', strand: 'Algebra', ages: [10, 12, 14], make: graphs },
+  SHAPES,
+  AREA,
   { id: 'angles', name: 'Angles', strand: 'Shape', ages: [10, 11, 13], make: angles },
+  ...MEASURE_SKILLS,
   { id: 'data', name: 'Averages and chance', strand: 'Data', ages: [11, 12, 13], make: data },
   { id: 'detective', name: 'Spot the mistake', strand: 'Number', ages: [10, 12, 13], make: detective },
 ];
