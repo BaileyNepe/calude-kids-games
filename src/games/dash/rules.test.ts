@@ -7,15 +7,10 @@ import { GATES, gateCoins, gatesFor, LANES, makeRun, nearest, steer } from './ru
 describe('the course', () => {
   it('always leaves a way through', () => {
     const rng = makeRng(3);
-    for (let i = 0; i < 500; i++) {
-      for (let leg = 0; leg < GATES; leg++) {
-        for (const row of makeRun(leg, rng)) {
-          if (row.kind === 'bar') continue;
-          expect(row.lanes.length).toBeLessThan(LANES.length);
-          if (row.stars !== null) expect(row.lanes).not.toContain(row.stars);
-        }
-      }
-    }
+    const rows = Array.from({ length: 500 }, () => Array.from({ length: GATES }, (_, leg) => makeRun(leg, rng))).flat(2).filter((row) => row.kind !== 'bar');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((row) => row.lanes.length >= LANES.length)).toEqual([]);
+    expect(rows.filter((row) => row.stars !== null && row.lanes.includes(row.stars))).toEqual([]);
   });
 
   it('opens with a row you steer round, never a leap', () => {
