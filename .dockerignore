@@ -1,5 +1,6 @@
 # Everything here is either rebuilt inside the image or irrelevant to it.
 # Keeping it out shrinks the build context and stops a stale local dist/
+build-server/
 # from ever ending up in the image.
 node_modules/
 dist/

@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { makeRng } from '../../engine/math';
+import { makeQuestion } from '../../maths/questions';
+import { SKILLS } from '../../maths/skills';
+import { GATES, gateCoins, gatesFor, LANES, makeRun, nearest, steer } from './rules';
+
+describe('the course', () => {
+  it('always leaves a way through', () => {
+    const rng = makeRng(3);
+    for (let i = 0; i < 500; i++) {
+      for (let leg = 0; leg < GATES; leg++) {
+        for (const row of makeRun(leg, rng)) {
+          if (row.kind === 'bar') continue;
+          expect(row.lanes.length).toBeLessThan(LANES.length);
+          if (row.stars !== null) expect(row.lanes).not.toContain(row.stars);
+        }
+      }
+    }
+  });
+
+  it('opens with a row you steer round, never a leap', () => {
+    const rng = makeRng(8);
+    for (let i = 0; i < 100; i++) expect(makeRun(0, rng)[0]!.kind).toBe('rocks');
+  });
+});
+
+describe('the gates', () => {
+  it.each(SKILLS.map((s) => s.id))('have three different answers and one right one for %s', (id) => {
+    const rng = makeRng(12);
+    for (const level of [1, 2, 3] as const) {
+      for (let i = 0; i < 40; i++) {
+        const gates = gatesFor(makeQuestion(id, level, rng), rng);
+        if (!gates) continue;
+        expect(gates).toHaveLength(3);
+        expect(new Set(gates.map((g) => g.label)).size).toBe(3);
+        expect(gates.filter((g) => g.correct)).toHaveLength(1);
+      }
+    }
+  });
+
+  it('only steer to gates that are open', () => {
+    expect(steer(1, 1, [0, 1, 2])).toBe(2);
+    expect(steer(2, 1, [0, 1, 2])).toBe(2);
+    expect(steer(0, 1, [0, 2])).toBe(2);
+    expect(steer(2, -1, [0, 2])).toBe(0);
+    expect(nearest(1, [2])).toBe(2);
+  });
+
+  it('never pay more for a miss', () => {
+    const at = (misses: number): number => gateCoins({ misses, hinted: false, seconds: 5 });
+    expect(at(0)).toBeGreaterThan(at(1));
+    expect(at(1)).toBeGreaterThanOrEqual(at(2));
+    expect(at(2)).toBeGreaterThanOrEqual(0);
+  });
+});
