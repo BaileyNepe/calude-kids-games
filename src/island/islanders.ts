@@ -18,7 +18,7 @@ export interface Islander {
 export const ISLANDERS: readonly Islander[] = [
   {
     id: 'jetty', where: 'by the jetty',
-    teaches: ['sums', 'two-digit', 'add-sub', 'negatives', 'operations', 'estimate', 'detective'],
+    teaches: ['sums', 'two-digit', 'add-sub', 'negatives', 'operations', 'estimate', 'detective', 'turns', 'duration', 'big', 'tens', 'inequalities', 'speed'],
     intro: 'I love the sea, and I love a good sum. Want to learn one of my tricks?',
     hellos: ['The sea is lovely today. Shall we do some maths?', 'I was just counting the waves. It’s good to see you!', 'You’re back! I’ve got a trick to show you.'],
     knows: ['dive', 'dash', 'bridge', 'rocket'],
@@ -26,7 +26,7 @@ export const ISLANDERS: readonly Islander[] = [
   },
   {
     id: 'cottage', where: 'by the cottage',
-    teaches: ['bonds', 'place', 'halves', 'clock', 'equivalent', 'fraction-of', 'fraction-sums', 'decimals', 'percent', 'ratio'],
+    teaches: ['bonds', 'place', 'halves', 'clock', 'equivalent', 'fraction-of', 'fraction-sums', 'decimals', 'percent', 'ratio', 'units', 'swap', 'volume'],
     intro: 'I brew potions, so I know all about parts and measuring. Shall I teach you something?',
     hellos: ['Careful, the cauldron is hot! Have you come to learn something?', 'I spilled a potion once. My cat was purple for a week!', 'I’ve been measuring all morning. Come and help me think.'],
     knows: ['potion', 'factory', 'balance'],
@@ -34,7 +34,7 @@ export const ISLANDERS: readonly Islander[] = [
   },
   {
     id: 'dressing', where: 'near the dressing room',
-    teaches: ['shapes', 'money', 'angles', 'graphs', 'data', 'expressions', 'equations'],
+    teaches: ['shapes', 'money', 'angles', 'graphs', 'data', 'expressions', 'equations', 'sentences', 'symmetry', 'charts', 'spread', 'similar', 'gst', 'quadratics'],
     intro: 'I make clothes, so I’m always thinking about shapes and money. Want to learn something?',
     hellos: ['I love your outfit! Have you got time for some maths?', 'I’m cutting out a new pattern. Come and see how it works.', 'It’s you! I was hoping you’d stop by.'],
     knows: ['market', 'post', 'pyramid'],
@@ -42,7 +42,7 @@ export const ISLANDERS: readonly Islander[] = [
   },
   {
     id: 'pond', where: 'by the pond',
-    teaches: ['count', 'skip', 'groups', 'times', 'divide', 'area', 'powers', 'sequences'],
+    teaches: ['count', 'skip', 'groups', 'times', 'divide', 'area', 'powers', 'sequences', 'maori', 'factors', 'chance', 'circles', 'pythagoras'],
     intro: 'I look after the garden, and I count everything in it. Shall I teach you something?',
     hellos: ['The flowers are doing well. Shall we count something?', 'I’m planting in rows today. Rows make counting easy!', 'Hello, you! I was just thinking about patterns.'],
     knows: ['stones', 'garden'],
@@ -93,7 +93,7 @@ export const teachersOf = (skills: readonly string[], character: string | null):
     return help.length ? [{ name: look.name, where: islander.where, skills: help }] : [];
   });
 
-const SPOKEN: Record<string, string> = { times: 'times tables', detective: 'spotting mistakes', money: 'counting money' };
+const SPOKEN: Record<string, string> = { times: 'times tables', detective: 'spotting mistakes', money: 'counting money', maori: 'numbers in te reo Māori', gst: 'GST and interest', pythagoras: 'Pythagoras' };
 export const spokenTopic = (skill: string): string => SPOKEN[skill] ?? skillById(skill).name.toLowerCase();
 
 export function greeting({ intro, hellos }: Islander, name: string, last: Taught | undefined, visits: number): string {

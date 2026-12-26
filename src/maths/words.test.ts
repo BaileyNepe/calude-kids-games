@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../engine/math';
 import { makeQuestion } from './questions';
-import { SKILLS } from './skills';
-import { howTo, read, rightLine } from './words';
+import { levelsOf, SKILLS } from './skills';
+import { howTo, read, rightLine, spokenPrompt } from './words';
 
 describe('reading a question', () => {
   it('keeps a bare sum whole', () => {
@@ -20,9 +20,10 @@ describe('reading a question', () => {
     expect(read('Round 76.89 to 1 decimal place.').ask).toBe('Round 76.89 to 1 decimal place.');
   });
 
-  it.each(SKILLS.map((s) => s.id))('loses nothing from %s', (id) => {
+  it.each(SKILLS)('loses nothing from $id', (topic) => {
+    const { id } = topic;
     const rng = makeRng(9);
-    for (const level of [1, 2, 3] as const) {
+    for (const level of levelsOf(topic)) {
       for (let i = 0; i < 40; i++) {
         const q = makeQuestion(id, level, rng);
         const { given, ask } = read(q.prompt);
@@ -31,6 +32,7 @@ describe('reading a question', () => {
         expect(ask.length).toBeGreaterThan(0);
         expect(howTo(q)).toMatch(/\.$/);
         expect(rightLine(q)).not.toBe('');
+        expect(spokenPrompt(q)).toMatch(q.kind === 'mistake' ? /\?.*\d/ : /\S/);
       }
     }
   });

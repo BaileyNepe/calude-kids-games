@@ -47,8 +47,8 @@ export type Screen =
   | { name: 'loading'; done: number; failed: boolean }
   | { name: 'title'; world: Harbour }
   | { name: 'character'; world: Podium }
-  | { name: 'age'; world: Podium; again: boolean }
-  | { name: 'finder'; world: Podium; age: number | null }
+  | { name: 'year'; world: Podium; again: boolean }
+  | { name: 'finder'; world: Podium; year: number | null }
   | { name: 'first-cat'; world: Podium }
   | { name: 'harbour'; world: Harbour }
   | { name: 'house'; world: Room }
@@ -225,23 +225,23 @@ export class Game {
     this.save.change({ character: look.id });
     if (!fresh) return void this.visit('dressing');
     now.world.cheer();
-    this.screen.set({ name: 'age', world: now.world, again: false });
+    this.screen.set({ name: 'year', world: now.world, again: false });
   }
 
   findLevel(): Promise<void> {
     return this.go(() => {
       const world = new Podium(this.stage, this.theme);
       world.showPerson(this.look);
-      return { name: 'age', world, again: true };
+      return { name: 'year', world, again: true };
     });
   }
 
-  pickAge(age: number | null): void {
+  pickYear(year: number | null): void {
     const now = this.screen.get();
-    if (now.name !== 'age') return;
+    if (now.name !== 'year') return;
     sound.play('tap');
-    if (!now.again && age !== null && age <= LITTLE) this.save.change({ readAloud: true });
-    this.screen.set({ name: 'finder', world: now.world, age });
+    if (!now.again && year !== null && year <= LITTLE) this.save.change({ readAloud: true });
+    this.screen.set({ name: 'finder', world: now.world, year });
   }
 
   foundLevel(stage: number): void {

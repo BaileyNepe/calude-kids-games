@@ -1,6 +1,6 @@
 import type { Rng } from '../../engine/math';
 import { choices } from '../../maths/questions';
-import type { Choice, Question } from '../../maths/types';
+import type { Choice, Picture, Question } from '../../maths/types';
 
 export const GATES = 8;
 export const LANES = [0, 1, 2] as const;
@@ -25,9 +25,11 @@ export function makeRun(leg: number, rng: Rng): Row[] {
 }
 
 const LONGEST = 13;
+const CLOSE_UP: readonly Picture['type'][] = ['grid', 'table', 'map', 'mirror', 'moved', 'chart'];
 
 export function gatesFor(question: Question, rng: Rng): Choice[] | null {
   if (question.kind !== 'number' && question.kind !== 'text') return null;
+  if (question.picture && CLOSE_UP.includes(question.picture.type)) return null;
   const offered = choices(question, LANES.length, rng);
   if (offered.length > LANES.length) {
     const right = offered.find((c) => c.correct)!;

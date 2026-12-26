@@ -1,10 +1,23 @@
 import type { Rng } from '../../engine/math';
+import { sup } from '../../maths/tools';
 import type { Level } from '../../maths/types';
+import type { GameLevels } from '../levels';
 import { int, pick, until } from '../pick';
 import type { Puzzle, Verdict } from '../rounds';
 
-export const ROCKET_SKILLS = ['count', 'sums', 'clock', 'angles', 'operations', 'powers'] as const;
-export type RocketSkill = (typeof ROCKET_SKILLS)[number];
+export const ROCKET_LEVELS = {
+  count: [1, 1, 2],
+  sums: [1, 2, 2],
+  clock: [1, 2, 3, 4],
+  times: [4, 5],
+  divide: [4, 5],
+  duration: [6],
+  angles: [6, 7, 8],
+  operations: [6, 7, 8],
+  powers: [6, 7, 8, 9],
+  speed: [9, 9, 10],
+} satisfies GameLevels;
+export type RocketSkill = keyof typeof ROCKET_LEVELS;
 export const HALF_DAY = 720;
 
 export interface Dial {
@@ -60,15 +73,27 @@ function sums(level: Level, rng: Rng): Plan {
 
 const PAST: Record<number, string> = { 0: "o'clock", 15: 'quarter past', 30: 'half past', 45: 'quarter to' };
 
+const at = (hour: number, minute: number): number => (hour % 12) * 60 + minute;
+
 function clockTime(level: Level, rng: Rng): Plan {
   const h = int(rng, 1, 12);
-  const at = (hour: number, minute: number): number => (hour % 12) * 60 + minute;
-  if (level < 3) {
-    const m = pick(rng, level === 1 ? [0, 30] : [15, 45, 30]);
-    const said = m === 0 ? `${h} o'clock` : `${PAST[m]} ${m === 45 ? (h % 12) + 1 : h}`;
-    const hands = { 0: `At ${said} the long hand points to 12.`, 15: 'Quarter past means 15 minutes past.', 30: 'Half past means 30 minutes past.', 45: 'Quarter to means 15 minutes before the hour.' }[m]!;
-    return { dial: clock(level === 1 ? 30 : 15), want: at(h, m), order: `The rocket leaves at ${said}. Set the clock.`, hint: hands, steps: [hands, `Set the clock to ${time(at(h, m))}.`] };
+  if (level > 2) {
+    const m = level === 3 ? int(rng, 1, 11) * 5 : until(() => int(rng, 6, 59), (n) => n % 5 !== 0);
+    const near = Math.floor(m / 5) * 5;
+    return {
+      dial: clock(level === 3 ? 5 : 1), want: at(h, m), order: `The rocket leaves at ${time(at(h, m))}. Set the clock.`,
+      hint: level === 3 ? 'Each number on the clock is 5 minutes for the long hand.' : `Set the long hand to ${near} minutes first. Then move it 1 minute at a time.`,
+      steps: [level === 3 ? `${m} ÷ 5 = ${m / 5}, so the long hand points to ${m / 5}.` : `The long hand goes ${units(m - near, 'minute')} past ${near}.`, `The short hand is between ${h} and ${(h % 12) + 1}.`],
+    };
   }
+  const m = level === 1 ? 0 : pick(rng, [15, 45, 30]);
+  const said = m === 0 ? `${h} o'clock` : `${PAST[m]} ${m === 45 ? (h % 12) + 1 : h}`;
+  const hands = { 0: `At ${said} the long hand points to 12.`, 15: 'Quarter past means 15 minutes past.', 30: 'Half past means 30 minutes past.', 45: 'Quarter to means 15 minutes before the hour.' }[m]!;
+  return { dial: clock(level === 1 ? 30 : 15), want: at(h, m), order: `The rocket leaves at ${said}. Set the clock.`, hint: hands, steps: [hands, `Set the clock to ${time(at(h, m))}.`] };
+}
+
+function duration(_: Level, rng: Rng): Plan {
+  const h = int(rng, 1, 12);
   const [from, wait] = until(() => [at(h, int(rng, 0, 11) * 5), int(rng, 3, 11) * 5] as const, ([f, w]) => w !== 60 && (f + w) % 60 !== 0);
   const end = from + wait;
   const left = 60 - (from % 60);
@@ -139,28 +164,67 @@ function operations(level: Level, rng: Rng): Plan {
 }
 
 function powers(level: Level, rng: Rng): Plan {
-  const n = int(rng, 3, 9);
-  const square = (k: number): string => `${k}² means ${k} × ${k}.`;
   if (level === 1) {
-    if (rng() < 0.6) return { dial: fuel(99), want: n * n, order: load(`${n}²`), hint: square(n), steps: [`${n} × ${n} = ${n * n}`] };
-    const k = int(rng, 3, 12);
-    return { dial: fuel(99), want: k, order: load(`√${k * k}`), hint: `Which number times itself makes ${k * k}?`, steps: [`${k} × ${k} = ${k * k}`, `So √${k * k} = ${k}`] };
+    const [n, k] = [int(rng, 3, 9), pick(rng, [2, 3, 4])];
+    if (rng() < 0.6) return { dial: fuel(99), want: n * n, order: load(`${n}²`), hint: `${n}² means ${n} × ${n}.`, steps: [`${n} × ${n} = ${n * n}`] };
+    return { dial: fuel(99), want: k ** 3, order: load(`${k}³`), hint: `${k}³ means ${k} × ${k} × ${k}.`, steps: [`${k} × ${k} = ${k * k}`, `${k * k} × ${k} = ${k ** 3}`] };
   }
   if (level === 2) {
-    const k = pick(rng, [2, 3, 4]);
-    if (rng() < 0.4) return { dial: fuel(99), want: k ** 3, order: load(`${k}³`), hint: `${k}³ means ${k} × ${k} × ${k}.`, steps: [`${k} × ${k} = ${k * k}`, `${k * k} × ${k} = ${k ** 3}`] };
+    const k = int(rng, 3, 15);
+    return { dial: fuel(99), want: k, order: load(`√${k * k}`), hint: `Which number times itself makes ${k * k}?`, steps: [`${k} × ${k} = ${k * k}`, `So √${k * k} = ${k}`] };
+  }
+  if (level === 3 && rng() < 0.5) {
     const [a, b] = until(() => [int(rng, 2, 8), int(rng, 2, 8)] as const, ([p, q]) => p !== q && p * p + q * q <= 99);
     return { dial: fuel(99), want: a * a + b * b, order: load(`${a}² + ${b}²`), hint: 'Work out each square first, then add.', steps: [`${a}² = ${a * a} and ${b}² = ${b * b}`, `${a * a} + ${b * b} = ${a * a + b * b}`] };
   }
-  const p = pick(rng, [4, 5, 6]);
-  if (rng() < 0.35) return { dial: fuel(99), want: 2 ** p, order: load(`2 to the power of ${p}`), hint: `Start at 2 and double it ${p - 1} times.`, steps: [`${Array.from({ length: p }, () => 2).join(' × ')} = ${2 ** p}`] };
+  if (level === 4) {
+    const [n, p] = pick(rng, [[2, 4], [2, 5], [2, 6], [3, 4], [7, 0], [12, 0], [15, 1], [40, 1]] as const);
+    const want = n ** p;
+    const why = p === 0 ? `${n}¹ is ${n}. Going down a power means dividing by ${n}.` : p === 1 ? 'The little number says how many of them to multiply. Here there is just one.' : `${n}${sup(p)} means ${p} lots of ${n} multiplied together.`;
+    return { dial: fuel(99), want, order: load(`${n}${sup(p)}`), hint: why, steps: [p > 1 ? `${Array.from({ length: p }, () => n).join(' × ')} = ${want}` : p ? `One ${n} is just ${n}.` : `${n} ÷ ${n} = 1`, `So ${n}${sup(p)} = ${want}`] };
+  }
   const [k, r] = until(() => [int(rng, 4, 9), int(rng, 3, 12)] as const, ([x, y]) => x * x + y <= 99 && x * x - y > 0);
   const plus = rng() < 0.5;
   const want = plus ? k * k + r : k * k - r;
   return { dial: fuel(99), want, order: load(`${k}² ${plus ? '+' : '-'} √${r * r}`), hint: `Work out ${k}² and √${r * r} first.`, steps: [`${k}² = ${k * k} and √${r * r} = ${r}`, `${k * k} ${plus ? '+' : '-'} ${r} = ${want}`] };
 }
 
-const MAKERS: Record<RocketSkill, (level: Level, rng: Rng) => Plan> = { count, sums, clock: clockTime, angles, operations, powers };
+function times(level: Level, rng: Rng): Plan {
+  const [a, b] = until(() => (level === 1 ? [int(rng, 3, 9), int(rng, 3, 9)] : [int(rng, 11, 12), int(rng, 3, 8)]) as [number, number], ([p, q]) => p !== q && p * q <= 99);
+  const [ten, rest] = [10 * b, (a - 10) * b];
+  return {
+    dial: fuel(99), want: a * b, order: load(`${a} × ${b}`),
+    hint: level === 1 ? `${a} × ${b - 1} is ${a * (b - 1)}. Add one more ${a}.` : `Do 10 × ${b} first.`,
+    steps: level === 1 ? [`${a} × ${b - 1} = ${a * (b - 1)}`, `${a * (b - 1)} + ${a} = ${a * b}`] : [`10 × ${b} = ${ten} and ${a - 10} × ${b} = ${rest}`, `${ten} + ${rest} = ${a * b}`],
+  };
+}
+
+function divide(level: Level, rng: Rng): Plan {
+  if (level === 1) {
+    const [by, want] = until(() => [int(rng, 3, 9), int(rng, 3, 10)] as const, ([p, q]) => p !== q);
+    return { dial: fuel(20), want, order: load(`${by * want} ÷ ${by}`), hint: `What times ${by} makes ${by * want}?`, steps: [`${want} × ${by} = ${by * want}`, `So ${by * want} ÷ ${by} = ${want}`] };
+  }
+  const [each, want] = [int(rng, 4, 9), int(rng, 3, 9)];
+  const spare = int(rng, 1, each - 1);
+  const all = each * want + spare;
+  return { dial: fuel(20), want: want + 1, order: `${all} astronauts are going to the moon. Each rocket seats ${each}. Set the fuel to the number of rockets they need.`, hint: 'Everyone has to fit, even the last few.', steps: [`${want} rockets seat ${want * each}, with ${spare} left over.`, `One more rocket makes ${want + 1}.`] };
+}
+
+function speed(level: Level, rng: Rng): Plan {
+  if (level === 1) {
+    const [v, t] = until(() => [int(rng, 3, 24), int(rng, 2, 8)] as const, ([p, q]) => p !== q && p * q <= 99);
+    return { dial: fuel(99), want: v * t, order: `A moon buggy drives at ${v} km/h for ${t} hours. Set the fuel to how many kilometres it goes.`, hint: 'Distance = speed × time.', steps: [`It goes ${v} km every hour.`, `${v} × ${t} = ${v * t}`] };
+  }
+  if (level === 2) {
+    const [v, t] = until(() => [int(rng, 3, 12) * 10, int(rng, 3, 15)] as const, ([p, q]) => p !== q);
+    return { dial: fuel(20), want: t, order: `A shuttle has to go ${v * t} km. It flies at ${v} km/h. Set the fuel to how many hours that takes.`, hint: 'Time = distance ÷ speed.', steps: [`${v * t} ÷ ${v} = ${t}`, `It takes ${t} hours.`] };
+  }
+  const [minutes, far] = until(() => [pick(rng, [10, 15, 20, 30, 40]), int(rng, 2, 40)] as const, ([m, d]) => (d * 60) % m === 0 && (d * 60) / m <= 99);
+  const want = (far * 60) / minutes;
+  return { dial: fuel(99), want, order: `A moon buggy goes ${far} km in ${minutes} minutes. Set the fuel to its speed in km/h.`, hint: 'How far would it go in 60 minutes?', steps: [`60 ÷ ${minutes} = ${60 / minutes}`, `${far} × ${60 / minutes} = ${want} km in an hour`] };
+}
+
+const MAKERS: Record<RocketSkill, (level: Level, rng: Rng) => Plan> = { count, sums, clock: clockTime, times, divide, duration, angles, operations, powers, speed };
 
 export const makeLaunch = (skill: RocketSkill, level: Level, rng: Rng): Launch => {
   const plan = until(() => MAKERS[skill](level, rng), (p) => p.want !== p.dial.start);

@@ -12,13 +12,14 @@ import { Particles } from '../../engine/particles';
 import { sound } from '../../engine/sound';
 import { disposeScene, type Stage, type World } from '../../engine/stage';
 import { erase, writing } from '../../engine/writing';
-import { pitch, topicsOn } from '../../maths/learner';
+import { topicsOn } from '../../maths/learner';
 import type { Question } from '../../maths/types';
 import type { Cat as CatCard } from '../../save/cats';
 import { themeFor } from '../../island/themes';
 import { askAbout, nextTopic } from '../../save/ask';
 import type { SaveBox } from '../../save/save';
-import { DEPTH_SKILLS, glowMission, judge, makeMission, markFor, type DepthSkill, type Mission } from './missions';
+import { gameLevel, openIn } from '../levels';
+import { DEPTH_LEVELS, glowMission, judge, makeMission, markFor, type DepthSkill, type Mission } from './missions';
 import { DEEP, Reef, rockAt } from './reef';
 
 export const FINDS = 6;
@@ -144,12 +145,13 @@ export class Dive implements World {
 
   private nextMission(first = false): void {
     const { learner } = this.save.get();
-    this.glow = topicsOn(learner, DEPTH_SKILLS).length === 0;
+    const open = openIn(learner, DEPTH_LEVELS);
+    this.glow = open.length === 0;
     if (this.glow) this.mission = glowMission(Math.random);
     else {
-      const skill = nextTopic(this.save.get(), DEPTH_SKILLS, this.lastSkill) as DepthSkill;
+      const skill = nextTopic(this.save.get(), open, this.lastSkill) as DepthSkill;
       this.lastSkill = skill;
-      this.mission = makeMission(skill, pitch(learner, skill), Math.random);
+      this.mission = makeMission(skill, gameLevel(learner, DEPTH_LEVELS, skill, Math.random), Math.random);
     }
     this.drawRope();
     this.showAnswer(this.glow);

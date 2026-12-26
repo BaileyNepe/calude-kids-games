@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WEAR } from '../art/wear';
+import { isOn, startLevel, topicsOn } from '../maths/learner';
+import { SKILLS } from '../maths/skills';
 import { CAT_CATALOG, catsForLevel, MAX_LEVEL } from './cats';
 import { FIRST_CATS, KEY, OLD_KEY, readSave, SaveBox, type Shelf } from './save';
 import { findById, FINDS } from './finds';
@@ -45,8 +47,8 @@ describe('the save', () => {
     const save = readSave(shelfWith({ [KEY]: text }));
     expect(save.coins).toBe(0);
     expect(save.cats).toEqual([]);
-    expect(save.learner.stage).toBeLessThanOrEqual(14);
-    expect(save.learner.skills.times?.level ?? 1).toBeLessThanOrEqual(3);
+    expect(save.learner.stage).toBeLessThanOrEqual(10);
+    expect(save.learner.skills.times?.level ?? 1).toBeLessThanOrEqual(6);
   });
 
   it('earns XP for right answers, less with help, and none for wrong ones', () => {
@@ -103,11 +105,11 @@ describe('the save', () => {
     expect(box.buy(late.id)).toBe(true);
   });
 
-  it('keeps the island, cats and age of a save from before XP, and turns cats into a head start', () => {
+  it('keeps the island, cats and school year of a save from before XP, and turns cats into a head start', () => {
     const cats = [...catsForLevel(1).slice(0, OLD_CATS_TO_OPEN), ...catsForLevel(2).slice(0, OLD_CATS_TO_OPEN - 1)].map((c) => c.id);
     const save = readSave(shelfWith({ [KEY]: JSON.stringify({ coins: 9, cats, level: 2, place: 1, learner: { age: 11, skills: { times: { level: 2, seen: 4 } }, topics: { ratio: false }, rung: 2 } }) }));
-    expect(save).toMatchObject({ level: 2, place: 1, coins: 9, learner: { stage: 11, fixed: null, topics: { ratio: false } } });
-    expect(save.learner.skills.times).toMatchObject({ level: 2, seen: 4 });
+    expect(save).toMatchObject({ level: 2, place: 1, coins: 9, learner: { stage: 7, fixed: null, topics: { ratio: false } } });
+    expect(save.learner.skills.times).toMatchObject({ level: startLevel('times', 7), seen: 4 });
     expect(save.cats).toEqual(cats);
     expect(save.xp).toBe(Math.floor((xpToOpen(2) * 4) / 5));
   });
@@ -142,6 +144,45 @@ describe('the save', () => {
     box.answer('times', true);
     expect(box.get().learner.skills.times).toMatchObject({ seen: 1, correct: 1 });
     expect(box.get().learner.skills.times!.due).toBeGreaterThan(1000);
+  });
+});
+
+describe('a save from when the game went by age', () => {
+  const byAge = (learner: object, version = 2): ReturnType<typeof readSave> => readSave(shelfWith({ [KEY]: JSON.stringify({ version, coins: 77, cats: ['tabby'], level: 3, place: 2, xp: 40, learner }) }));
+  const olds = ['times', 'area', 'ratio'];
+
+  it('keeps the island, coins, cats and XP', () => {
+    expect(byAge({ stage: 9 })).toMatchObject({ version: 3, coins: 77, cats: ['tabby'], level: 3, place: 2, xp: 40 });
+  });
+
+  it.each([[5, 1], [9, 5], [14, 10], [900, 10], [0, 1]])('puts age %i in Year %i', (age, year) => {
+    expect(byAge({ stage: age }).learner.stage).toBe(year);
+    expect(byAge({ stage: 9, fixed: age }).learner.fixed).toBe(year);
+  });
+
+  it('keeps what a child has done, and starts each topic at the level for their year', () => {
+    const { skills } = byAge({ stage: 12, skills: { times: { level: 3, run: 2, slips: 1, seen: 30, correct: 25, strength: 4, due: 99 } } }).learner;
+    expect(skills.times).toEqual({ level: startLevel('times', 8), run: 0, slips: 0, seen: 30, correct: 25, strength: 4, due: 99 });
+  });
+
+  it('keeps topics that were switched off, and lets the new topics in', () => {
+    const { learner } = byAge({ stage: 11, topics: Object.fromEntries(olds.map((id) => [id, false])) });
+    for (const id of olds) expect(isOn(learner, id)).toBe(false);
+    expect(isOn(learner, 'factors')).toBe(true);
+  });
+
+  it('keeps a child on the one topic a grown-up chose', () => {
+    const before = SKILLS.map((s) => s.id).filter((id) => !['maori', 'big', 'factors', 'tens', 'swap', 'gst', 'sentences', 'inequalities', 'quadratics', 'units', 'duration', 'volume', 'circles', 'speed', 'pythagoras', 'turns', 'symmetry', 'similar', 'charts', 'spread', 'chance'].includes(id));
+    expect(before).toHaveLength(32);
+    expect(topicsOn(byAge({ stage: 11, topics: Object.fromEntries(before.map((id) => [id, id === 'times'])) }).learner)).toEqual(['times']);
+  });
+
+  it('is only changed over once', () => {
+    const shelf = shelfWith({ [KEY]: JSON.stringify({ version: 2, learner: { stage: 11 } }) });
+    new SaveBox(shelf).earn(1);
+    expect(readSave(shelf).learner.stage).toBe(7);
+    new SaveBox(shelf).earn(1);
+    expect(readSave(shelf).learner.stage).toBe(7);
   });
 });
 

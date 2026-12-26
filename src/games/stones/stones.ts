@@ -16,7 +16,7 @@ import { makeWater } from '../../island/water';
 import type { Cat as CatCard } from '../../save/cats';
 import type { SaveBox } from '../../save/save';
 import { Rounds } from '../rounds';
-import { HOPS, judgeHop, makeTrail, patternSoFar, SHOWN, signed, STONE_SKILLS, type Trail } from './trails';
+import { ask, HOPS, judgeHop, makeTrail, SHOWN, signed, STONE_LEVELS, type Trail } from './trails';
 
 export const TRAILS = 5;
 const GAP = 2.15;
@@ -150,7 +150,7 @@ export class Stones extends Rounds<Trail> {
   private reach = { high: 6.6, back: 5.2, ahead: 2.6 };
 
   constructor(stage: Stage, save: SaveBox, look: Look, buddy: CatCard, theme: Theme) {
-    super(save, TRAILS, STONE_SKILLS, makeTrail);
+    super(save, TRAILS, STONE_LEVELS, makeTrail);
     this.scene.fog = new THREE.Fog(theme.sky.glow, 26, 90);
     this.light = daylight(this.scene, stage.renderer, 9, theme);
     this.scene.add(banks(theme), lilies(), makeWater(theme, 1.3), this.sparks.object);
@@ -197,7 +197,7 @@ export class Stones extends Rounds<Trail> {
     if (!puzzle) return;
     const options = puzzle.options[this.hopsDone]!;
     options.forEach((value, i) => this.place(LANES[i]!, -this.row * GAP, value, true));
-    this.step.patch({ choices: options, gone: [], glow: null, so: patternSoFar([...puzzle.shown, ...puzzle.answers.slice(0, this.hopsDone)]) });
+    this.step.patch({ choices: options, gone: [], glow: null, so: ask(puzzle.rule, [...puzzle.shown, ...puzzle.answers.slice(0, this.hopsDone)]) });
   }
 
   private offered(): Stone[] {

@@ -18,7 +18,7 @@ import type { Theme } from '../../island/themes';
 import type { Cat as CatCard } from '../../save/cats';
 import type { SaveBox } from '../../save/save';
 import { Rounds } from '../rounds';
-import { BED_SKILLS, judgeBed, makeBedPlan, MOST, type Bed } from './beds';
+import { BED_LEVELS, judgeBed, makeBedPlan, MOST, type Bed } from './beds';
 
 export const BEDS = 6;
 const CELL = 0.5;
@@ -61,7 +61,7 @@ export class Garden extends Rounds<Bed> {
   private short = false;
 
   constructor(stage: Stage, save: SaveBox, look: Look, buddy: CatCard, theme: Theme) {
-    super(save, BEDS, BED_SKILLS, makeBedPlan, 2.3);
+    super(save, BEDS, BED_LEVELS, makeBedPlan, 2.3);
     this.scene.fog = new THREE.Fog(theme.sky.low, 24, 90);
     this.light = daylight(this.scene, stage.renderer, 7, theme);
     this.scene.add(makeMeadow(theme, 5, 5, 0.6), fence(), this.sparks.object);

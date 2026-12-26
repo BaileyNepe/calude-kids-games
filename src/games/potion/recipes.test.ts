@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { makeRng } from '../../engine/math';
 import { add, compare, rat, sub, type Rat } from '../../maths/rational';
 import type { Level } from '../../maths/types';
-import { judgeLineUp, judgeMix, judgePour, makeLineUp, makeMix, makePour, type Pour } from './recipes';
+import { skillsIn, type GameLevels } from '../levels';
+import { judgeLineUp, judgeMix, judgePour, makeLineUp, makeMix, makePour, STEP_LEVELS, type Pour } from './recipes';
 
-const LEVELS: Level[] = [1, 2, 3];
+const each = <S extends string>(levels: GameLevels<S>): (readonly [S, Level])[] => skillsIn(levels).flatMap((s) => levels[s].map((_, i) => [s, i + 1] as const));
 const clean = (texts: string[]): void => {
   for (const text of texts) expect(text).not.toMatch(/NaN|undefined|Infinity|\d\.\d{5,}|\u2014/);
 };
@@ -30,7 +31,7 @@ function reachable(recipe: Pour): number | null {
   return null;
 }
 
-describe.each((['bonds', 'sums', 'two-digit', 'fraction-sums', 'decimals', 'percent'] as const).flatMap((s) => LEVELS.map((l) => [s, l] as const)))('pouring %s at level %i', (skill, level) => {
+describe.each(each(STEP_LEVELS.pour))('pouring %s at level %i', (skill, level) => {
   const recipes = Array.from({ length: 80 }, (_, i) => makePour(skill, level, makeRng(i * 17 + 3)));
 
   it('can always be poured in a sensible number of goes', () => {
@@ -53,7 +54,7 @@ describe.each((['bonds', 'sums', 'two-digit', 'fraction-sums', 'decimals', 'perc
   });
 });
 
-describe.each((['count', 'bonds', 'groups', 'times'] as const).flatMap((s) => LEVELS.map((l) => [s, l] as const)))('mixing by %s at level %i', (skill, level) => {
+describe.each(each(STEP_LEVELS.mix).filter(([skill]) => skill !== 'ratio'))('mixing by %s at level %i', (skill, level) => {
   const recipes = Array.from({ length: 200 }, (_, i) => makeMix(skill, level, makeRng(i * 19 + 2)));
 
   it('asks for whole drops and says which colour is off', () => {
@@ -71,7 +72,7 @@ describe.each((['count', 'bonds', 'groups', 'times'] as const).flatMap((s) => LE
   });
 });
 
-describe.each(LEVELS)('mixing at level %i', (level) => {
+describe.each(STEP_LEVELS.mix.ratio.map((_, i) => i + 1))('mixing at level %i', (level) => {
   const recipes = Array.from({ length: 300 }, (_, i) => makeMix('ratio', level, makeRng(i * 13 + 5)));
 
   it('has whole drops in the right ratio', () => {
@@ -86,7 +87,7 @@ describe.each(LEVELS)('mixing at level %i', (level) => {
   });
 });
 
-describe.each((['count', 'place', 'decimals', 'equivalent', 'percent'] as const).flatMap((s) => LEVELS.map((l) => [s, l] as const)))('lining up %s at level %i', (skill, level) => {
+describe.each(each(STEP_LEVELS['line-up']))('lining up %s at level %i', (skill, level) => {
   const recipes = Array.from({ length: 200 }, (_, i) => makeLineUp(skill, level, makeRng(i * 11 + 1)));
 
   it('has one right order and does not start in it', () => {

@@ -1,6 +1,7 @@
 # Math World
 
-A maths adventure for 5 to 14 year olds.
+A maths adventure for New Zealand children in Years 1 to 10, which is ages 5 to 14.
+The topics, and the year each question belongs to, follow the New Zealand curriculum.
 Explore 15 islands, each with its own shape and its own maths games.
 Talk to the islanders and learn from them, find hidden decorations for your cats, bring home new cats, buy clothes and light the lighthouse to reach the next island.
 Other players on the island can be seen, but players cannot chat with each other.
@@ -101,18 +102,18 @@ into the iOS project.
 
 | Game | What you do | Maths |
 | --- | --- | --- |
-| Treasure Dive (3D) | Steer a submarine to the right depth and unlock chests | Counting, sums, negatives, decimals, fractions and percentages of amounts, estimating, plus any topic on the locked chests |
-| Magic Potion (2D) | Pour, mix and line up potions, then finish the spell | Number bonds, adding, times tables, fraction sums, decimals, percentages, ratio, plus one topic for the spell |
+| Treasure Dive (3D) | Steer a submarine to the right depth and unlock chests | Counting, sums, estimating, decimals, negatives, fractions and percentages of amounts, speed, plus any topic on the locked chests |
+| Magic Potion (2D) | Pour, mix and line up potions, then finish the spell | Number bonds, adding, place value, times tables, fraction sums, decimals, percentages, ratio, plus one topic for the spell |
 | Dolphin Dash (3D) | Ride a dolphin, leap over rocks and swim through the gate with the right answer | Any topic that is switched on |
-| Stepping Stones (3D) | Hop across the river along a number pattern | Counting on and back, skip counting, times tables, sequences |
-| Market Stall (3D) | Put the right goods or money on the tray for each customer | Counting, how many more, money and change, decimals, discounts, unit prices |
-| Garden Builder (3D) | Choose the rows and the flowers in each row | Counting, equal groups, times tables, sharing, area and perimeter, equations |
-| Owl Post (3D) | Fly each letter to the right bird house | Counting, place value, times tables, fractions, decimals and negatives on a line, coordinates |
-| Snow Bridge (3D) | Load the sled with planks that fill the gap exactly | Number bonds, adding, two-digit sums, decimals, fraction sums |
-| Rocket Launch (3D) | Set the fuel, the clock or the ramp, then launch | Counting, adding, telling the time, order of operations, powers, angles |
-| Balance Temple (3D) | Make both sides of the scales weigh the same | Number bonds, adding, times tables, expressions, equations |
-| Pyramid Builder (3D) | Pick the three blocks that fit | Shapes, area, angles, equal fractions, algebra |
-| Candy Factory (3D) | Mix, share and pack the sweets | Counting, equal groups, halves, dividing, fractions and percentages of amounts, ratio |
+| Stepping Stones (3D) | Hop across the river along a number pattern | Counting on and back, skip counting, times tables, patterns, powers, line rules, quadratics |
+| Market Stall (3D) | Put the right goods or money on the tray for each customer | Counting, money and change, times tables, decimals, percentages, recipes, GST and interest |
+| Garden Builder (3D) | Choose the rows and the flowers in each row | Counting, equal groups, times tables, dividing, area and perimeter, equations, similar shapes, quadratics |
+| Owl Post (3D) | Fly each letter to the right bird house | Counting, numbers in te reo Māori, place value, big numbers, fractions, decimals and negatives on a line, coordinates, inequalities |
+| Snow Bridge (3D) | Load the sled with planks that fill the gap exactly | Number bonds, adding, two-digit sums, fraction sums, powers, Pythagoras |
+| Rocket Launch (3D) | Set the fuel, the clock or the ramp, then launch | Counting, telling the time, how long things take, times tables, order of operations, powers, angles, speed |
+| Balance Temple (3D) | Make both sides of the scales weigh the same | Number bonds, adding, times tables, units, powers, expressions, equations |
+| Pyramid Builder (3D) | Pick the three blocks that fit | Number bonds, shapes, area, angles, equal fractions, primes, algebra, quadratics |
+| Candy Factory (3D) | Mix, share and pack the sweets | Counting, equal groups, halves, dividing, fractions and percentages of amounts, ratio, chance |
 
 If none of a game's own topics are switched on, it asks ordinary questions from the topics that are.
 
@@ -127,10 +128,10 @@ Walk up to one, or tap them, and press Talk.
 
 | Where they stand | What they teach |
 | --- | --- |
-| By the jetty | Adding and taking away, negative numbers, order of operations, estimating, spotting mistakes |
-| By the cottage | Making 5, 10 and 20, place value, fractions, decimals, percentages, ratio, telling the time |
-| Near the dressing room | Shapes, money, angles, graphs, averages and chance, algebra |
-| By the pond | Counting, times tables, dividing, area, powers, patterns |
+| By the jetty | Adding and taking away, big and negative numbers, estimating, order of operations, spotting mistakes, turns and directions, how long things take, inequalities, speed |
+| By the cottage | Number bonds, place value, fractions, decimals, percentages, ratio, telling the time, units, volume |
+| Near the dressing room | Shapes, symmetry, angles, money, GST and interest, reading graphs, averages, number sentences, algebra |
+| By the pond | Counting, numbers in te reo Māori, times tables, dividing, primes, area, circles, Pythagoras, powers, patterns, chance |
 
 The spot decides the topics, because the four people change with the character the player picked.
 Everything they say is written in the code, so it works offline and the maths is always checked.
@@ -159,14 +160,14 @@ The island and the rooms share their walking, cats and other players through `sr
 
 ## Finding a player's level
 
-A new player picks an age from 5 to 14, or skips it, and then answers 8 quick questions.
-The questions jump up or down in age with each answer, and the best fit is where the player starts.
+A new player picks a school year from 1 to 10, or skips it, and then answers 8 quick questions.
+The questions move up or down a year with each answer, and the best fit is where the player starts.
 `src/maths/finder.ts` holds the rules, and its `jump` function decides how far to move after each answer.
 
 After that only the player's answers change the difficulty.
-Settings has a "Question level" choice that holds the questions at one age, or goes back to Auto, and a button to find the level again.
+Settings has a "Question level" choice that holds the questions at one year, or goes back to Auto, and a button to find the level again.
 
-Players at age 7 or under get bigger tap answers, more pictures and questions read aloud.
+Players in Years 1 to 3 get bigger tap answers, more pictures and questions read aloud.
 
 ## Islands and the lighthouse
 
@@ -224,7 +225,8 @@ Cats try them on from the cat book, or at the dressing-up chest in the cottage.
 
 ## Topics
 
-The Topics screen switches each maths topic on or off, and every game follows it.
+The Topics screen lists the topics under the six curriculum strands and shows the school year each one is at.
+It switches each topic on or off, and every game follows it.
 Topics nobody has touched are picked to suit the player's level.
 Early topics such as counting to 20 drop out once a player has outgrown them.
 
@@ -241,8 +243,9 @@ Players inside a house are only seen by others in the same house.
 
 ## How the maths works
 
-There are 32 topics in `src/maths/skills.ts`, each with three levels and an age for each level.
-The topics for ages 5 to 8 are written in `src/maths/early.ts`.
+There are 53 topics with 242 levels between them, in `src/maths/topics/`, and `src/maths/skills.ts` lists them.
+Each topic sits in one strand and each of its levels belongs to one school year, so a topic can have as many levels as it needs.
+Each game tags its own puzzles with school years in the same way, in its `*_LEVELS` record.
 Every question is made to be worked out without a calculator.
 `src/maths/solver.test.ts` works out the answers a second way, from the words of the question, and checks that the numbers stay small enough to do by hand.
 
@@ -254,6 +257,18 @@ Questions are typed, placed on a line or grid, put in order, chosen, or found as
 - Three right answers in a row without a hint move a topic up a level, and two misses in a row move it down.
 - `reviewDelay` in `src/maths/learner.ts` decides how soon a topic comes back.
 - `nextSkill` in the same file favours topics that are weak or due.
+
+## The New Zealand curriculum
+
+The years come from the Mathematics and Statistics part of the National Curriculum Statement 2026, which schools must use from 1 January 2027.
+The strands are Number, Algebra, Measurement, Geometry, Statistics and Probability.
+`src/maths/curriculum.test.ts` checks that every year has questions close to that year in every strand, apart from Probability, which starts at Year 5.
+
+Some of the curriculum cannot be done on a screen, or not yet:
+
+- Hands-on work, such as using a protractor, drawing shapes and collecting data, is only covered by questions about it.
+- Numbers in te reo Māori are shown and are never read aloud, because an English browser voice would say them wrongly.
+- The te reo Māori words have not been checked by a speaker yet.
 
 ## Dev tools
 

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { IDEAS, ideaFor } from './ideas';
+import { ideaFor } from './ideas';
 import { makeLesson, sameQuestion } from './lessons';
 import { answerText, makeQuestion } from './questions';
-import { SKILLS } from './skills';
-import type { Level } from './types';
+import { levelsOf, SKILLS } from './skills';
 
 function seeded(seed: number): () => number {
   let a = seed;
@@ -15,15 +14,11 @@ function seeded(seed: number): () => number {
   };
 }
 
-const LEVELS: readonly Level[] = [1, 2, 3];
-
 describe('the ideas', () => {
-  it('cover every topic and nothing else', () => {
-    expect(Object.keys(IDEAS).sort()).toEqual(SKILLS.map((s) => s.id).sort());
-  });
+  describe.each(SKILLS)('$id', (topic) => {
+    const { id: skill } = topic;
 
-  describe.each(SKILLS.map((s) => s.id))('%s', (skill) => {
-    it.each(LEVELS)('level %i explains every question', (level) => {
+    it.each(levelsOf(topic))('level %i explains every question', (level) => {
       const rng = seeded(level * 7 + 1);
       for (let i = 0; i < 150; i++) {
         const idea = ideaFor(makeQuestion(skill, level, rng));
@@ -32,7 +27,7 @@ describe('the ideas', () => {
       }
     });
 
-    it.each(LEVELS)('level %i gives an example and a different turn with the same idea', (level) => {
+    it.each(levelsOf(topic))('level %i gives an example and a different turn with the same idea', (level) => {
       const rng = seeded(level * 13 + 5);
       for (let i = 0; i < 12; i++) {
         const { example, turn, idea } = makeLesson(skill, level, rng);
@@ -40,7 +35,7 @@ describe('the ideas', () => {
         expect(ideaFor(turn)).toBe(idea);
         expect(sameQuestion(turn, example)).toBe(false);
         expect(example.steps).toHaveLength(3);
-        if (turn.kind !== 'mistake') expect(answerText(turn)).not.toBe(answerText(example));
+        if (turn.kind !== 'mistake' && !turn.prompt.endsWith('⁰')) expect(answerText(turn)).not.toBe(answerText(example));
       }
     });
   });

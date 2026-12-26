@@ -16,7 +16,7 @@ import type { Theme } from '../../island/themes';
 import type { Cat as CatCard } from '../../save/cats';
 import type { SaveBox } from '../../save/save';
 import { Rounds } from '../rounds';
-import { judgeOrder, makeOrder, MARKET_SKILLS, MOST_ON_TRAY, type Good, type Order, type Tray } from './orders';
+import { judgeOrder, makeOrder, MARKET_LEVELS, MOST_ON_TRAY, type Good, type Order, type Tray } from './orders';
 import { Pieces } from './pieces';
 
 export const CUSTOMERS = 6;
@@ -71,7 +71,7 @@ export class Market extends Rounds<Order> {
   private tall = false;
 
   constructor(stage: Stage, save: SaveBox, look: Look, buddy: CatCard, theme: Theme) {
-    super(save, CUSTOMERS, MARKET_SKILLS, makeOrder, 2);
+    super(save, CUSTOMERS, MARKET_LEVELS, makeOrder, 2);
     this.scene.fog = new THREE.Fog(theme.sky.low, 24, 90);
     this.light = daylight(this.scene, stage.renderer, 7, theme);
     this.guests = LOOKS.filter((l) => l.id !== look.id).sort(() => Math.random() - 0.5);

@@ -1,5 +1,5 @@
-import { SKILLS, skillById } from './skills';
-import type { Level } from './types';
+import { levelOf, SKILLS, skillById } from './skills';
+import type { Level, Year } from './types';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -22,10 +22,12 @@ export interface Learner {
   topics: Record<string, boolean>;
 }
 
-export const YOUNGEST = 5;
-export const OLDEST = 14;
-export const STAGES = Array.from({ length: OLDEST - YOUNGEST + 1 }, (_, i) => YOUNGEST + i);
-export const keepInRange = (stage: number): number => Math.max(YOUNGEST, Math.min(OLDEST, Math.round(stage)));
+export const FIRST_YEAR = 1;
+export const LAST_YEAR = 10;
+export const YEARS = Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, i) => (FIRST_YEAR + i) as Year);
+export const keepInRange = (year: number): number => Math.max(FIRST_YEAR, Math.min(LAST_YEAR, Math.round(year)));
+export const ageIn = (year: number): number => year + 4;
+export const yearAt = (age: number): number => age - 4;
 
 const CLIMB = 10;
 const DROP = -8;
@@ -33,21 +35,33 @@ const FAVOURED = 0.6;
 
 export const newLearner = (stage: number): Learner => ({ stage: keepInRange(stage), form: 0, fixed: null, skills: {}, topics: {} });
 
-export const workingAge = ({ stage, fixed }: Learner): number => fixed ?? stage;
+export const workingYear = ({ stage, fixed }: Learner): number => fixed ?? stage;
 
-export const LITTLE = 7;
-export const isLittle = (learner: Learner): boolean => workingAge(learner) <= LITTLE;
+export const LITTLE = 3;
+export const isLittle = (learner: Learner): boolean => workingYear(learner) <= LITTLE;
 
-export function startLevel(skill: string, age: number): Level {
-  const reached = skillById(skill).ages.filter((a) => a <= age).length;
-  return Math.max(1, reached) as Level;
-}
+const GRACE = 1;
+
+const levelsFor = (skill: string, year: number): Level[] => {
+  const { levels } = skillById(skill);
+  const best = Math.max(levels[0]!.year, ...levels.map((l) => l.year).filter((y) => y <= year));
+  return levels.flatMap((l, i) => (l.year === best ? [i + 1] : []));
+};
+
+export const startLevel = (skill: string, year: number): Level => levelsFor(skill, year)[0]!;
 
 export function recordFor(learner: Learner, skill: string): SkillRecord {
   return learner.skills[skill] ?? { level: startLevel(skill, learner.stage), run: 0, slips: 0, seen: 0, correct: 0, strength: 0, due: 0 };
 }
 
-export const pitch = (learner: Learner, skill: string): Level => (learner.fixed === null ? recordFor(learner, skill).level : startLevel(skill, learner.fixed));
+export function pitch(learner: Learner, skill: string): Level {
+  const { level, seen } = recordFor(learner, skill);
+  if (learner.fixed === null) return level;
+  const levels = levelsFor(skill, learner.fixed);
+  return levels[seen % levels.length]!;
+}
+
+export const yearOf = (learner: Learner, skill: string): Year => levelOf(skill, pitch(learner, skill)).year;
 
 export function reviewDelay(strength: number): number {
   const ladder = [2 * MINUTE, 10 * MINUTE, DAY, 3 * DAY, 7 * DAY, 21 * DAY];
@@ -68,14 +82,14 @@ function moveStage(learner: Learner, difficulty: number, correct: boolean, helpe
   const { stage } = learner;
   if (correct ? helped || difficulty < stage - 1 : difficulty > stage) return learner;
   const form = learner.form + (correct ? 1 : -2);
-  if (form >= CLIMB && stage < OLDEST) return withTopics({ ...learner, stage: stage + 1, form: 0 });
-  if (form <= DROP && stage > YOUNGEST) return withTopics({ ...learner, stage: stage - 1, form: 0 });
+  if (form >= CLIMB && stage < LAST_YEAR) return withTopics({ ...learner, stage: stage + 1, form: 0 });
+  if (form <= DROP && stage > FIRST_YEAR) return withTopics({ ...learner, stage: stage - 1, form: 0 });
   return { ...learner, form: Math.max(DROP, Math.min(CLIMB, form)) };
 }
 
 export function recordAnswer(learner: Learner, skill: string, correct: boolean, now: number, helped = false): Learner {
   const old = recordFor(learner, skill);
-  const { ages } = skillById(skill);
+  const { levels } = skillById(skill);
   const next: SkillRecord = { ...old, seen: old.seen + 1 };
   const held = learner.fixed !== null;
   if (correct) {
@@ -85,9 +99,9 @@ export function recordAnswer(learner: Learner, skill: string, correct: boolean, 
   if (!held && correct) {
     next.slips = 0;
     if (!helped) next.run++;
-    const above = ages[old.level as number];
-    if (next.run >= 3 && above !== undefined && above <= learner.stage + 1) {
-      next.level = (old.level + 1) as Level;
+    const above = levels[old.level];
+    if (next.run >= 3 && above && above.year <= learner.stage + 1) {
+      next.level = old.level + 1;
       next.run = 0;
       next.strength = Math.min(next.strength, 1);
     }
@@ -96,19 +110,19 @@ export function recordAnswer(learner: Learner, skill: string, correct: boolean, 
     next.run = 0;
     next.slips++;
     if (next.slips >= 2 && old.level > 1) {
-      next.level = (old.level - 1) as Level;
+      next.level = old.level - 1;
       next.slips = 0;
     }
   }
   next.due = now + reviewDelay(next.strength);
   const after = { ...learner, skills: { ...learner.skills, [skill]: next } };
-  return held ? after : moveStage(after, ages[old.level - 1]!, correct, helped);
+  return held ? after : moveStage(after, levels[old.level - 1]!.year, correct, helped);
 }
 
 export function isReady(learner: Learner, skill: string): boolean {
-  const { ages, last } = skillById(skill);
-  const age = workingAge(learner);
-  return ages[0] <= age && age <= (last ?? OLDEST);
+  const { levels } = skillById(skill);
+  const year = workingYear(learner);
+  return levels[0]!.year <= year && year <= levels.at(-1)!.year + GRACE;
 }
 
 export const isOn = (learner: Learner, skill: string): boolean => learner.topics[skill] ?? isReady(learner, skill);
@@ -137,7 +151,7 @@ export function nextSkill(
   const ready = allowed.filter((id) => isReady(learner, id));
   const pool = on.length ? on : ready.length ? ready : allowed;
   const all = pool.length > 1 ? pool.filter((id) => id !== avoid) : pool;
-  const near = (id: string): boolean => skillById(id).ages[pitch(learner, id) - 1]! >= workingAge(learner) - 2;
+  const near = (id: string): boolean => yearOf(learner, id) >= workingYear(learner) - 2;
   const own = all.filter((id) => favour.includes(id) && near(id));
   const fresh = own.length && rng() < FAVOURED ? own : all;
   const weighted = fresh.map((id) => {

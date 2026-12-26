@@ -1,10 +1,21 @@
 import type { Rng } from '../../engine/math';
 import type { Level } from '../../maths/types';
+import type { GameLevels } from '../levels';
 import { int, pick, shuffled, until } from '../pick';
 import type { Puzzle, Verdict } from '../rounds';
 
-export const MARKET_SKILLS = ['count', 'sums', 'money', 'decimals', 'percent', 'ratio'] as const;
-export type MarketSkill = (typeof MARKET_SKILLS)[number];
+export const MARKET_LEVELS = {
+  count: [1, 1, 2],
+  sums: [1, 2],
+  money: [2, 4, 5],
+  'add-sub': [3],
+  times: [4, 5],
+  decimals: [5, 6, 6],
+  percent: [7, 7, 7, 9],
+  ratio: [7, 7, 8],
+  gst: [9, 9, 10],
+} satisfies GameLevels;
+export type MarketSkill = keyof typeof MARKET_LEVELS;
 
 export const GOODS = ['apple', 'carrot', 'cupcake', 'pear'] as const;
 export type Good = (typeof GOODS)[number];
@@ -60,8 +71,16 @@ function count(level: Level, rng: Rng): Made {
 
 function sums(level: Level, rng: Rng): Made {
   const good = pick(rng, GOODS);
-  const whole = level === 1 ? int(rng, 4, 10) : level === 2 ? int(rng, 11, 18) : int(rng, 21, 40);
-  const have = level === 1 ? int(rng, 1, whole - 2) : level === 2 ? int(rng, Math.max(3, whole - 9), 9) : until(() => int(rng, whole - 12, whole - 4), (n) => Math.floor(n / 10) !== Math.floor(whole / 10));
+  const whole = level === 1 ? int(rng, 4, 10) : int(rng, 11, 18);
+  return more(good, whole, level === 1 ? int(rng, 1, whole - 2) : int(rng, Math.max(3, whole - 9), 9));
+}
+
+function addSub(_: Level, rng: Rng): Made {
+  const whole = int(rng, 31, 95);
+  return more(pick(rng, GOODS), whole, until(() => int(rng, whole - 18, whole - 5), (n) => Math.floor(n / 10) !== Math.floor(whole / 10)));
+}
+
+function more(good: Good, whole: number, have: number): Made {
   return {
     kind: 'goods', wants: { [good]: whole - have }, shelf: [good],
     order: `My basket has ${goods(have, good)}. I want ${whole} altogether. How many more?`,
@@ -102,22 +121,64 @@ function decimals(level: Level, rng: Rng): Made {
   return { kind: 'coins', cents: 2000 - n * each, purse: TILL, order: `One ${good} costs ${price(each)}. I bought ${n} and paid with $20. Count out my change.`, hint: `Find the price of ${goods(n, good)} first.`, steps: [`${n} × ${price(each)} = ${price(n * each)}`, `$20 - ${price(n * each)} = ${price(2000 - n * each)}`] };
 }
 
+const NOTES = [2000, ...DOLLARS];
+const dollars = (n: number): string => price(Math.round(n * 100));
+
+function times(level: Level, rng: Rng): Made {
+  const thing = pick(rng, THINGS);
+  const [n, each] = until(() => (level === 1 ? [int(rng, 3, 9), int(rng, 3, 9)] : [int(rng, 3, 7), int(rng, 12, 28)]) as [number, number], ([k, c]) => k !== c && c % 10 !== 0 && payable(k * c * 100, NOTES));
+  const [tens, ones] = [each - (each % 10), each % 10];
+  return {
+    kind: 'coins', cents: n * each * 100, purse: NOTES, order: `One ${thing} costs $${each}. Count out the price of ${n} ${thing}s.`,
+    hint: level === 1 ? `What is ${n} × ${each}?` : `Work out ${n} × ${tens} first.`,
+    steps: level === 1 ? [`${n} × $${each} = $${n * each}`, oneWay(n * each * 100, NOTES)] : [`${n} × ${tens} = ${n * tens} and ${n} × ${ones} = ${n * ones}`, `${n * tens} + ${n * ones} = ${n * each}`, oneWay(n * each * 100, NOTES)],
+  };
+}
+
+function priceRise(rng: Rng): Made {
+  const thing = pick(rng, THINGS);
+  const [full, up] = until(() => [int(rng, 5, 40) * 2, pick(rng, [5, 10, 15, 20, 25, 30, 40])] as const, ([f, u]) => payable(f * (100 + u), [2000, ...TILL]) && (f * u) % 10 === 0);
+  const extra = (full * up) / 100;
+  return { kind: 'coins', cents: Math.round((full + extra) * 100), purse: [2000, ...TILL], order: `The ${thing} was $${full}. The price has gone up by ${up}%. Count out the new price.`, hint: `10% of $${full} is ${dollars(full / 10)}.`, steps: [`${up}% of $${full} = ${dollars(extra)}`, `$${full} + ${dollars(extra)} = ${dollars(full + extra)}`] };
+}
+
+function gst(level: Level, rng: Rng): Made {
+  const purse = [2000, ...TILL];
+  if (level === 1) {
+    const thing = pick(rng, THINGS);
+    const full = until(() => int(rng, 3, 50) * 2, (f) => payable(f * 115, purse));
+    const [ten, five] = [full / 10, full / 20];
+    return { kind: 'coins', cents: full * 115, purse, order: `The ${thing} is $${full} before GST. GST is 15%. Count out the price with GST.`, hint: `10% of $${full} is ${dollars(ten)}. 5% is half of that.`, steps: [`15% of $${full} = ${dollars(ten)} + ${dollars(five)} = ${dollars(ten + five)}`, `$${full} + ${dollars(ten + five)} = ${dollars(full * 1.15)}`] };
+  }
+  const [saved, rate, years] = until(
+    () => [int(rng, 2, level === 2 ? 20 : 8) * 50, pick(rng, level === 2 ? [2, 3, 4, 5, 10] : [10, 20]), level === 2 ? int(rng, 2, 5) : 2] as const,
+    ([s, r, y]) => payable(interest(s, r, y, level === 3), purse),
+  );
+  const cents = interest(saved, rate, years, level === 3);
+  const first = (saved * rate) / 100;
+  if (level === 2) return { kind: 'coins', cents, purse, order: `You save $${saved}. The bank pays ${rate}% simple interest each year. Count out the interest for ${years} years.`, hint: `Find ${rate}% of $${saved} for 1 year first.`, steps: [`${rate}% of $${saved} = ${dollars(first)} each year`, `${years} × ${dollars(first)} = ${price(cents)}`] };
+  const then = saved + first;
+  return { kind: 'coins', cents, purse, order: `You save $${saved}. Each year the bank adds ${rate}% of what is there. Count out the interest for 2 years.`, hint: 'In the second year, the first interest earns interest too.', steps: [`Year 1: ${rate}% of $${saved} = ${dollars(first)}`, `Year 2: ${rate}% of ${dollars(then)} = ${dollars((then * rate) / 100)}`, `${dollars(first)} + ${dollars((then * rate) / 100)} = ${price(cents)}`] };
+}
+
+const interest = (saved: number, rate: number, years: number, compound: boolean): number => (compound ? Math.round(saved * ((100 + rate) ** 2 / 100 - 100)) : saved * rate * years);
+
 function percent(level: Level, rng: Rng): Made {
+  if (level === 4) return priceRise(rng);
   const thing = pick(rng, THINGS);
   const [full, off] = until(
     () => [int(rng, 2, 16) * (level === 1 ? 10 : 4), level === 1 ? pick(rng, [10, 50]) : level === 2 ? pick(rng, [20, 25, 75]) : pick(rng, [5, 15, 30, 35])] as const,
-    ([f, o]) => Number.isInteger((f * o) / 100) && f <= 80 && f >= 12 && payable((f - (f * o) / 100) * 100, [2000, ...DOLLARS]),
+    ([f, o]) => Number.isInteger((f * o) / 100) && f <= 80 && f >= 12 && payable((f - (f * o) / 100) * 100, NOTES),
   );
   const saved = (full * off) / 100;
   const cost = full - saved;
-  const purse = [2000, ...DOLLARS];
   const how = off === 50 ? 'Half' : off === 25 ? 'A quarter' : `${off}%`;
-  return { kind: 'coins', cents: cost * 100, purse, order: `The ${thing} was $${full}. Today it is ${off}% off. Count out the new price.`, hint: off === 75 ? `Find a quarter of ${full}. That is the new price.` : off % 10 === 0 && off !== 50 ? `Find 10% of ${full} first.` : off === 5 || off === 15 || off === 35 ? `10% of ${full} is ${full / 10}. 5% is half of that.` : `${how} of ${full} comes off.`, steps: [`${off}% of $${full} = $${saved}`, `$${full} - $${saved} = $${cost}`] };
+  return { kind: 'coins', cents: cost * 100, purse: NOTES, order: `The ${thing} was $${full}. Today it is ${off}% off. Count out the new price.`, hint: off === 75 ? `Find a quarter of ${full}. That is the new price.` : off % 10 === 0 && off !== 50 ? `Find 10% of ${full} first.` : off === 5 || off === 15 || off === 35 ? `10% of ${full} is ${full / 10}. 5% is half of that.` : `${how} of ${full} comes off.`, steps: [`${off}% of $${full} = $${saved}`, `$${full} - $${saved} = $${cost}`] };
 }
 
 function ratio(level: Level, rng: Rng): Made {
   const good = pick(rng, GOODS);
-  const purse = level === 1 ? [2000, ...DOLLARS] : TILL;
+  const purse = level === 1 ? NOTES : TILL;
   const [some, each, want] = until(
     () => [int(rng, 2, level === 1 ? 5 : 8), level === 1 ? int(rng, 1, 4) * 100 : level === 2 ? int(rng, 3, 9) * 10 : int(rng, 11, 19) * 10, int(rng, 3, level === 1 ? 9 : 11)] as const,
     ([s, e, w]) => s !== w && w % s !== 0 && payable(w * e, purse) && (level === 1 || e % 100 !== 0),
@@ -125,7 +186,7 @@ function ratio(level: Level, rng: Rng): Made {
   return { kind: 'coins', cents: want * each, purse, order: `${goods(some, good)} cost ${price(some * each)}. Count out the price of ${goods(want, good)}.`, hint: `Find the price of one ${good} first.`, steps: [`One ${good}: ${price(some * each)} ÷ ${some} = ${price(each)}`, `${want} × ${price(each)} = ${price(want * each)}`] };
 }
 
-const MAKERS: Record<MarketSkill, (level: Level, rng: Rng) => Made> = { count, sums, money, decimals, percent, ratio };
+const MAKERS: Record<MarketSkill, (level: Level, rng: Rng) => Made> = { count, sums, money, 'add-sub': addSub, times, decimals, percent, ratio, gst };
 
 export const makeOrder = (skill: MarketSkill, level: Level, rng: Rng): Order => ({ skill, level, ...MAKERS[skill](level, rng) }) as Order;
 

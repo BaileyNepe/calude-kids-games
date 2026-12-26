@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { Cell } from '../engine/cell';
 import { sound } from '../engine/sound';
 import type { World } from '../engine/stage';
-import { pitch, topicsOn } from '../maths/learner';
+import { topicsOn } from '../maths/learner';
 import type { Level, Question } from '../maths/types';
 import { askAbout, nextTopic } from '../save/ask';
 import type { SaveBox } from '../save/save';
+import { gameLevel, openIn, type GameLevels } from './levels';
 
 export interface Puzzle {
   skill: string;
@@ -47,7 +48,7 @@ export abstract class Rounds<P extends Puzzle> implements World {
   constructor(
     protected readonly save: SaveBox,
     readonly total: number,
-    private readonly skills: readonly P['skill'][],
+    private readonly levels: GameLevels<P['skill']>,
     private readonly make: (skill: P['skill'], level: Level, rng: () => number) => P,
     private readonly pause = 1.8,
   ) {}
@@ -60,11 +61,10 @@ export abstract class Rounds<P extends Puzzle> implements World {
 
   protected begin(round: number): void {
     const { learner } = this.save.get();
-    const open = topicsOn(learner, this.skills);
+    const open = openIn(learner, this.levels);
     const skill = nextTopic(this.save.get(), open.length ? open : topicsOn(learner), this.lastSkill);
     this.lastSkill = skill;
-    const level = pitch(learner, skill);
-    const puzzle = open.length ? this.make(skill, level, Math.random) : null;
+    const puzzle = open.length ? this.make(skill, gameLevel(learner, this.levels, skill, Math.random), Math.random) : null;
     this.view.patch({ phase: 'work', round, puzzle, question: puzzle ? null : askAbout(this.save.get(), skill), misses: 0, hinted: false, message: '', right: null });
     this.show(puzzle);
   }

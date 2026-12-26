@@ -1,11 +1,22 @@
 import type { SweetColor } from '../../art/sweets';
 import type { Rng } from '../../engine/math';
 import type { Level } from '../../maths/types';
+import type { GameLevels } from '../levels';
 import { int, pick, until } from '../pick';
 import type { Puzzle, Verdict } from '../rounds';
 
-export const FACTORY_SKILLS = ['count', 'bonds', 'groups', 'halves', 'divide', 'fraction-of', 'percent', 'ratio'] as const;
-export type FactorySkill = (typeof FACTORY_SKILLS)[number];
+export const FACTORY_LEVELS = {
+  count: [1, 1, 2],
+  bonds: [1, 1, 2],
+  groups: [1, 2, 3],
+  halves: [1, 2, 3],
+  divide: [4, 4, 5],
+  'fraction-of': [4, 5, 7],
+  percent: [5, 6, 7],
+  chance: [6, 7, 9],
+  ratio: [7, 8, 9],
+} satisfies GameLevels;
+export type FactorySkill = keyof typeof FACTORY_LEVELS;
 export const MOST_SWEETS = 40;
 
 export interface Knob {
@@ -145,7 +156,32 @@ function ratio(level: Level, rng: Rng): Plan {
   return mix(size, [a * k, b * k, c * k], { order: `The box holds ${size} sweets. Mix pink, mint and lemon in the ratio ${a}:${b}:${c}. Fill the box.`, hint: `One set is ${a} + ${b} + ${c} = ${a + b + c} sweets.`, steps: [`${size} ÷ ${a + b + c} = ${k} sets`, `${k} × ${a} = ${a * k} pink, ${k} × ${b} = ${b * k} mint`, `${k} × ${c} = ${c * k} lemon`] });
 }
 
-const MAKERS: Record<FactorySkill, (level: Level, rng: Rng) => Plan> = { count, bonds, groups, halves, divide, 'fraction-of': fractionOf, percent, ratio };
+function chance(level: Level, rng: Rng): Plan {
+  const [n, d, k] = until(() => [int(rng, 1, 7), pick(rng, [2, 3, 4, 5, 8, 10]), int(rng, 2, 6)] as const, ([x, y, z]) => x < y && hcf(x, y) === 1 && y * z <= MOST_SWEETS && (level === 1 || x > 1 || y > 2));
+  const size = d * k;
+  const pink = level === 2 ? size - n * k : n * k;
+  const box = `The box holds ${size} sweets, pink and mint.`;
+  if (level < 3) {
+    const order = level === 1 ? `${box} Make the chance of picking a pink one ${n}/${d}.` : `${box} Make the chance of picking one that is not pink ${n}/${d}.`;
+    return mix(size, [pink, size - pink], {
+      order, hint: level === 1 ? `${n}/${d} of the sweets need to be pink.` : `If ${n}/${d} are not pink, what fraction are pink?`,
+      steps: [...(level === 2 ? [`1 - ${n}/${d} = ${d - n}/${d}, so ${d - n}/${d} are pink.`] : []), `${size} ÷ ${d} = ${k}`, `Pink: ${pink / k} × ${k} = ${pink}`, `Mint: ${size} - ${pink} = ${size - pink}`],
+    });
+  }
+  const [a, b, lemon] = until(() => {
+    const [p, q] = pick(rng, [[1, 2], [1, 3], [1, 4], [2, 5], [1, 5]] as const);
+    return [p, q, int(rng, 2, 8)] as const;
+  }, ([p, q, l]) => (3 * l * q) % (q - p) === 0 && (3 * l * q) / (q - p) <= MOST_SWEETS);
+  const all = (3 * lemon * b) / (b - a);
+  const rest = 3 * lemon;
+  return mix(all, [all - rest, 2 * lemon, lemon], {
+    order: `The box holds ${all} sweets. Make the chance of picking a pink one ${a}/${b}. Make mint twice as likely as lemon.`,
+    hint: `Do the pink ones first. Then split what is left into 3 equal parts.`,
+    steps: [`Pink: ${a}/${b} of ${all} = ${all - rest}`, `${all} - ${all - rest} = ${rest}, and ${rest} ÷ 3 = ${lemon}`, `Mint: 2 × ${lemon} = ${2 * lemon}, and lemon: ${lemon}`],
+  });
+}
+
+const MAKERS: Record<FactorySkill, (level: Level, rng: Rng) => Plan> = { count, bonds, groups, halves, divide, 'fraction-of': fractionOf, percent, chance, ratio };
 
 export const makeBatch = (skill: FactorySkill, level: Level, rng: Rng): Batch => ({ skill, level, ...MAKERS[skill](level, rng) });
 

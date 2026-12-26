@@ -1,10 +1,26 @@
 import type { Rng } from '../../engine/math';
+import { write as comma } from '../../maths/rational';
+import { maoriNumber } from '../../maths/topics/maori';
 import type { Level } from '../../maths/types';
+import type { GameLevels } from '../levels';
 import { int, pick, until } from '../pick';
 import type { Puzzle, Verdict } from '../rounds';
 
-export const POST_SKILLS = ['count', 'place', 'skip', 'times', 'decimals', 'equivalent', 'negatives', 'graphs'] as const;
-export type PostSkill = (typeof POST_SKILLS)[number];
+export const POST_LEVELS = {
+  count: [1, 1, 2],
+  maori: [1, 1, 2],
+  place: [1, 2, 3],
+  skip: [1, 2, 3],
+  times: [4, 5, 5],
+  big: [4, 5, 6],
+  decimals: [4, 5, 6],
+  'add-sub': [5],
+  equivalent: [5, 5, 7],
+  negatives: [5, 6, 8],
+  graphs: [6, 7, 8, 10],
+  inequalities: [8, 9, 9],
+} satisfies GameLevels;
+export type PostSkill = keyof typeof POST_LEVELS;
 
 export interface Spot {
   x: number;
@@ -89,6 +105,9 @@ function times(level: Level, rng: Rng): Plan {
   return { across: words(run(low, 11)), at: { x: n - low, y: 0 }, order: deliver(`${a} × ${b}`), hint: level === 3 ? `Split ${a} into ${tens} and ${ones}.` : `${a} × ${b - 1} is ${a * (b - 1)}. Add one more ${a}.`, steps: split };
 }
 
+const inHundredths = (h: number): string => (h / 100).toFixed(h % 10 ? 2 : 1);
+const hundredths = (from: number): string[] => run(from, 11).map(inHundredths);
+
 function decimals(level: Level, rng: Rng): Plan {
   const x = int(rng, 1, 9);
   if (level === 1) {
@@ -96,13 +115,21 @@ function decimals(level: Level, rng: Rng): Plan {
     const across = run(0, 11).map((i) => (i % 10 ? `${w}.${i}` : `${w + i / 10}`));
     return { across, at: { x, y: 0 }, order: `Take the letter to house ${across[x]}.`, hint: `There are 10 jumps from ${w} to ${w + 1}. Each jump is 0.1.`, steps: [`Each jump is 0.1.`, `Start at ${w} and count ${units(x, 'jump')} to ${across[x]}.`] };
   }
-  const low = int(rng, 3, 88);
-  const across = run(low * 10, 11).map((h) => (h / 100).toFixed(h % 10 ? 2 : 1));
-  const n = low * 10 + x;
-  if (level === 2) return { across, at: { x, y: 0 }, order: `Take the letter to house ${across[x]}.`, hint: `There are 10 jumps from ${across[0]} to ${across[10]}. Each jump is 0.01.`, steps: [`${across[0]} is the same as ${across[0]}0.`, `Count ${units(x, 'jump')} of 0.01 to ${across[x]}.`] };
+  if (level === 3) {
+    const from = until(() => int(rng, 11, 498), (v) => v % 10 !== 0 && v % 10 !== 9) * 10;
+    const across = run(from, 11).map((t) => (t / 1000).toFixed(t % 10 ? 3 : 2));
+    return { across, at: { x, y: 0 }, order: `Take the letter to house ${across[x]}.`, hint: `There are 10 jumps from ${across[0]} to ${across[10]}. Each jump is 0.001.`, steps: [`${across[0]} is the same as ${across[0]}0.`, `Count ${units(x, 'jump')} of 0.001 to ${across[x]}.`] };
+  }
+  const across = hundredths(int(rng, 3, 88) * 10);
+  return { across, at: { x, y: 0 }, order: `Take the letter to house ${across[x]}.`, hint: `There are 10 jumps from ${across[0]} to ${across[10]}. Each jump is 0.01.`, steps: [`${across[0]} is the same as ${across[0]}0.`, `Count ${units(x, 'jump')} of 0.01 to ${across[x]}.`] };
+}
+
+function addDecimals(_: Level, rng: Rng): Plan {
+  const x = int(rng, 1, 9);
+  const low = int(rng, 3, 88) * 10;
+  const n = low + x;
   const part = until(() => int(rng, 11, 89) * (rng() < 0.4 ? 10 : 1), (p) => p < n && p % 100 !== 0);
-  const write = (h: number): string => (h / 100).toFixed(h % 10 ? 2 : 1);
-  return { across, at: { x, y: 0 }, order: deliver(`${write(n - part)} + ${write(part)}`), hint: 'Line up the decimal points first.', steps: [`${((n - part) / 100).toFixed(2)} + ${(part / 100).toFixed(2)} = ${(n / 100).toFixed(2)}`] };
+  return { across: hundredths(low), at: { x, y: 0 }, order: deliver(`${inHundredths(n - part)} + ${inHundredths(part)}`), hint: 'Line up the decimal points first.', steps: [`${((n - part) / 100).toFixed(2)} + ${(part / 100).toFixed(2)} = ${(n / 100).toFixed(2)}`] };
 }
 
 const hcf = (a: number, b: number): number => (b ? hcf(b, a % b) : a);
@@ -151,11 +178,11 @@ function graphs(level: Level, rng: Rng): Plan {
   const town = { across: words(run(-3, 7)), up: words(run(-3, 7)), start: { x: 3, y: 3 } };
   const spot = (x: number, y: number): Spot => ({ x: x + 3, y: y + 3 });
   const inside = (y: number): boolean => Number.isInteger(y) && Math.abs(y) <= 3;
-  if (level === 2 && rng() < 0.4) {
+  if (level === 2) {
     const [x, y] = until(() => [int(rng, -3, 3), int(rng, -3, 3)] as const, ([p, q]) => p !== q && (p < 0 || q < 0));
     return { ...town, at: spot(x, y), order: `Take the letter to the house at (${x}, ${y}).`, hint: 'Start at (0, 0). Negative numbers go left or down.', steps: [x ? `Go ${Math.abs(x)} ${x < 0 ? 'left' : 'right'}.` : 'Stay at 0 across.', y ? `Then go ${Math.abs(y)} ${y < 0 ? 'down' : 'up'}.` : 'Then stay at 0 up.'] };
   }
-  if (level === 2) {
+  if (level === 3) {
     const [m, c, x] = until(() => [pick(rng, [1, 2, 3, -1]), int(rng, -3, 3), int(rng, -3, 3)] as const, ([p, q, r]) => r !== 0 && inside(p * r + q));
     const y = m * x + c;
     return { ...town, at: spot(x, y), order: `The house is on the line ${line(m, c)}. Its x is ${x}. Take the letter there.`, hint: `Put ${x} in place of x to find y.`, steps: [`${m === 1 ? '' : m === -1 ? '-1 × ' : `${m} × `}${inBrackets(x)}${c ? ` ${c < 0 ? '-' : '+'} ${Math.abs(c)}` : ''} = ${y}`, `The house is at (${x}, ${y}).`] };
@@ -166,7 +193,51 @@ function graphs(level: Level, rng: Rng): Plan {
   return { ...town, at: spot(x, y), order: `The house is where ${line(m, c)} and ${line(k, d)} cross. Take the letter there.`, hint: 'At the crossing, both lines have the same x and the same y.', steps: [`${line(m, c).slice(4)} = ${line(k, d).slice(4)}`, `So x = ${x}, and y = ${y}.`, `The house is at (${x}, ${y}).`] };
 }
 
-const MAKERS: Record<PostSkill, (level: Level, rng: Rng) => Plan> = { count, place, skip, times, decimals, equivalent, negatives, graphs };
+function maori(level: Level, rng: Rng): Plan {
+  const tens = level === 1 ? 0 : level === 2 ? 1 : int(rng, 2, 9);
+  const x = int(rng, 1, 9);
+  const across = words(level === 1 ? run(1, 10) : run(tens * 10, 11));
+  const n = Number(across[x]);
+  const said = maoriNumber(n);
+  if (level === 1) return { across, shown: run(0, 10), at: { x, y: 0 }, order: `Take the letter to the house that says ${said}.`, hint: 'Count along the street: tahi, rua, toru, whā, rima, ono, whitu, waru, iwa, tekau.', steps: [`${said} is ${n}.`] };
+  return {
+    across, at: { x, y: 0 }, order: `Take the letter to the house that says ${said}.`,
+    hint: `Tekau is 10, and mā means and. Look at the words on each side of mā.`,
+    steps: [`${maoriNumber(tens * 10)} is ${tens * 10}, and ${maoriNumber(x)} is ${x}.`, `${said} is ${n}.`],
+  };
+}
+
+function big(level: Level, rng: Rng): Plan {
+  const by = [100, 1000, 100_000][level - 1]!;
+  const from = until(() => int(rng, 1, 8 * 10) * by * 10, (v) => v < [9000, 900_000, 9_000_000][level - 1]!);
+  const x = int(rng, 1, 9);
+  const across = run(from, 11, by).map(comma);
+  const start = { across, at: { x, y: 0 }, hint: `There are 10 jumps from ${across[0]} to ${across[10]}. Each jump is ${comma(by)}.` };
+  if (rng() < 0.5) return { ...start, order: `Take the letter to house ${across[x]}.`, steps: [`Each jump is ${comma(by)}.`, `Count ${units(x, 'jump')} from ${across[0]} to ${across[x]}.`] };
+  const odd = until(() => from + x * by + int(rng, -44, 44) * (by / 100), (v) => v % by !== 0);
+  const [low, high] = [Math.floor(odd / by) * by, Math.ceil(odd / by) * by];
+  return { ...start, order: `Round ${comma(odd)} to the nearest ${comma(by)}. Take the letter to that house.`, steps: [`${comma(odd)} is between ${comma(low)} and ${comma(high)}.`, `The nearest one is ${across[x]}.`] };
+}
+
+function inequalities(level: Level, rng: Rng): Plan {
+  const street = { across: words(run(-5, 11)), shown: [0, 5, 10], start: { x: 5, y: 0 } };
+  const [n, add, times] = until(() => [int(rng, -4, 4), until(() => int(rng, -9, 9), (v) => v !== 0), int(rng, 2, 5)] as const, ([v]) => v !== 0);
+  const sign = add < 0 ? '-' : '+';
+  const size = Math.abs(add);
+  const tell = (biggest: boolean, rule: string): string => `${rule}. The letter is for the ${biggest ? 'biggest' : 'smallest'} whole number x can be.`;
+  const biggest = rng() < 0.5;
+  const strict = rng() < 0.5;
+  const edge = strict ? (biggest ? n + 1 : n - 1) : n;
+  const mark = biggest ? (strict ? '<' : '≤') : strict ? '>' : '≥';
+  const flipped = biggest ? (strict ? '>' : '≥') : strict ? '<' : '≤';
+  const last = strict ? `${edge} does not count, so x can be ${n}.` : `${edge} counts, so x can be ${n}.`;
+  const at = { x: n + 5, y: 0 };
+  if (level === 1) return { ...street, at, order: tell(biggest, `x ${sign} ${size} ${mark} ${edge + add}`), hint: `Do the same to both sides. ${add < 0 ? `Add ${size}.` : `Take away ${size}.`}`, steps: [`x ${mark} ${edge}`, last] };
+  if (level === 2) return { ...street, at, order: tell(biggest, `${times}x ${sign} ${size} ${mark} ${times * edge + add}`), hint: `First ${add < 0 ? `add ${size} to` : `take ${size} from`} both sides.`, steps: [`${times}x ${mark} ${times * edge}`, `x ${mark} ${edge}`, last] };
+  return { ...street, at, order: tell(biggest, `-${times}x ${flipped} ${-times * edge}`), hint: `Divide both sides by -${times}. What happens to the sign?`, steps: ['Dividing by a negative turns the sign around.', `x ${mark} ${edge}`, last] };
+}
+
+const MAKERS: Record<PostSkill, (level: Level, rng: Rng) => Plan> = { count, maori, place, skip, times, big, decimals, 'add-sub': addDecimals, equivalent, negatives, graphs, inequalities };
 
 export function makeStreet(skill: PostSkill, level: Level, rng: Rng): Street {
   const plan = MAKERS[skill](level, rng);

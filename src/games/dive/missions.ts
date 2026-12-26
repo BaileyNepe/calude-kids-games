@@ -1,9 +1,21 @@
 import type { Rng } from '../../engine/math';
 import type { Level } from '../../maths/types';
+import type { GameLevels } from '../levels';
 import { int, pick, until } from '../pick';
 
-export const DEPTH_SKILLS = ['count', 'sums', 'skip', 'two-digit', 'negatives', 'decimals', 'estimate', 'fraction-of', 'percent'] as const;
-export type DepthSkill = (typeof DEPTH_SKILLS)[number];
+export const DEPTH_LEVELS = {
+  count: [1, 1, 2],
+  sums: [1, 2, 2],
+  skip: [1, 2, 3],
+  'two-digit': [2, 3, 3],
+  estimate: [3, 4, 5],
+  decimals: [4, 5, 6],
+  'fraction-of': [4, 5, 5],
+  negatives: [5, 6, 7, 9],
+  percent: [5, 7, 9],
+  speed: [9, 9, 10],
+} satisfies GameLevels;
+export type DepthSkill = keyof typeof DEPTH_LEVELS;
 
 export interface Mission {
   skill: DepthSkill;
@@ -46,7 +58,7 @@ function count(level: Level, rng: Rng): Plan {
 }
 
 function hop(from: number, by: number, down: boolean, base: ReturnType<typeof whole>, hint: string): Plan {
-  const to = down ? from + by : from - by;
+  const to = tidy(down ? from + by : from - by);
   return {
     ...base,
     order: `You are at ${from}. The chest is ${by} ${down ? 'deeper' : 'higher'}.`,
@@ -106,11 +118,12 @@ function skip(level: Level, rng: Rng): Plan {
 }
 
 function negatives(level: Level, rng: Rng): Plan {
-  const [floor, tick, every] = level === 1 ? [-20, 1, 5] : level === 2 ? [-50, 1, 10] : [-200, 5, 50];
+  const [floor, tick, every] = level < 3 ? [-20, 1, 5] : level === 3 ? [-50, 1, 10] : [-200, 5, 50];
   const some = (): number => tidy(int(rng, floor / tick + 1, -1) * tick);
   const step = (lo: number, hi: number): number => int(rng, lo, hi) * tick;
   const base = { floor, tick, every, tolerance: tick / 2 };
-  const kind = level === 1 ? pick(rng, ['go', 'down', 'up'] as const) : level === 2 ? pick(rng, ['halfway', 'both', 'up'] as const) : pick(rng, ['halfway', 'story', 'times'] as const);
+  const kinds = [['go'], ['down', 'up'], ['halfway', 'both', 'up'], ['halfway', 'story', 'times']] as const;
+  const kind = pick<(typeof kinds)[number][number]>(rng, kinds[level - 1]!);
   switch (kind) {
     case 'go': {
       const target = until(some, (v) => v % every !== 0);
@@ -119,11 +132,11 @@ function negatives(level: Level, rng: Rng): Plan {
     }
     case 'down': {
       const [start, by] = until(() => [some(), step(3, 9)] as const, ([s, b]) => between(s - b, floor));
-      return { ...base, order: `You are at ${metres(start)}. The chest is ${by} m deeper.`, start, target: start - by, hint: 'Deeper means the number under zero gets bigger.', steps: [`Deeper means take away: ${start} - ${by}`, `${start} - ${by} = ${start - by}`, `Stop at ${metres(start - by)}.`] };
+      return { ...base, order: `You are at ${metres(start)}. The chest is ${by} m deeper.`, start, target: start - by, hint: 'Deeper means the number under zero gets bigger.', steps: ['Deeper means take away.', `${start} - ${by} = ${start - by}`, `Stop at ${metres(start - by)}.`] };
     }
     case 'up': {
-      const [start, by] = until(() => [some(), step(3, level === 1 ? 9 : 24)] as const, ([s, b]) => between(s + b, floor));
-      return { ...base, order: `You are at ${metres(start)}. Rise ${by} m to the chest.`, start, target: start + by, hint: 'Rising brings you closer to zero.', steps: [`Rising means add: ${start} + ${by}`, `${start} + ${by} = ${start + by}`, `Stop at ${metres(start + by)}.`] };
+      const [start, by] = until(() => [some(), step(3, level === 2 ? 9 : 24)] as const, ([s, b]) => between(s + b, floor));
+      return { ...base, order: `You are at ${metres(start)}. Rise ${by} m to the chest.`, start, target: start + by, hint: 'Rising brings you closer to zero.', steps: ['Rising means add.', `${start} + ${by} = ${start + by}`, `Stop at ${metres(start + by)}.`] };
     }
     case 'both': {
       const [start, down, up] = until(() => [some(), step(8, 26), step(5, 20)] as const, ([s, d, u]) => d !== u && between(s - d, floor) && between(s - d + u, floor));
@@ -146,71 +159,57 @@ function negatives(level: Level, rng: Rng): Plan {
 }
 
 function decimals(level: Level, rng: Rng): Plan {
-  const [floor, tick, every] = level === 1 ? [-2, 0.1, 0.5] : level === 2 ? [-5, 0.1, 1] : [-1, 0.05, 0.25];
-  const some = (): number => tidy(int(rng, Math.round(floor / tick) + 1, -1) * tick);
-  const base = { floor, tick, every, tolerance: tick / 2 };
-  const kind = pick(rng, level === 1 ? (['go', 'down'] as const) : (['halfway', 'down', 'up'] as const));
-  if (kind === 'go') {
-    const target = until(some, (v) => Math.abs(v % every) > 0.01 && Math.abs(v % every) < every - 0.01);
-    return { ...base, order: `A pearl is at ${metres(target)}. Take the submarine there.`, start: 0, target, hint: `Each small mark is ${tick} m.`, steps: [`Each small mark is ${tick} m.`, `${metres(target)} is ${Math.round(-target / tick)} small marks down.`] };
+  const [deep, tick, every] = level === 1 ? [2, 0.1, 0.5] : level === 2 ? [5, 0.1, 1] : [1, 0.05, 0.25];
+  const some = (): number => tidy(int(rng, 1, Math.round(deep / tick) - 1) * tick);
+  const inside = (v: number): boolean => v > tick / 2 && v < deep - tick / 2;
+  const base = whole(deep, every, tick);
+  if (level === 1) {
+    const at = until(some, (v) => Math.abs(v % every) > 0.01 && Math.abs(v % every) < every - 0.01);
+    const mark = tidy(Math.floor(at / every) * every);
+    return { ...base, order: `A pearl is at ${at}. Take the submarine there.`, start: 0, target: -at, hint: `There are 10 small marks in every 1. Each one is ${tick}.`, steps: [`Each small mark is ${tick}.`, `Start at ${mark} and count ${Math.round((at - mark) / tick)} more down.`, `Stop at ${at}.`] };
   }
-  if (kind === 'halfway') {
-    const [a, b] = until(() => [some(), some()] as const, ([x, y]) => x - y >= tick * 4 - 0.001 && Math.abs(((x + y) / 2 / tick) % 1) < 0.001);
+  if (level === 3 && rng() < 0.4) {
+    const [a, b] = until(() => [some(), some()] as const, ([x, y]) => y - x >= tick * 4 - 0.001 && Math.abs(((x + y) / 2 / tick) % 1) < 0.001);
     const target = tidy((a + b) / 2);
-    return { ...base, order: `The chest is exactly halfway between ${metres(a)} and ${metres(b)}.`, start: 0, target, hint: 'How far apart are they? Go half of that.', steps: [`They are ${tidy(a - b)} m apart.`, `Half of ${tidy(a - b)} is ${tidy((a - b) / 2)}.`, `${a} - ${tidy((a - b) / 2)} = ${target}`] };
+    return { ...base, order: `The chest is exactly halfway between ${a} and ${b}.`, start: 0, target: -target, hint: 'How far apart are they? Go half of that.', steps: [`They are ${tidy(b - a)} apart.`, `Half of ${tidy(b - a)} is ${tidy((b - a) / 2)}.`, `${a} + ${tidy((b - a) / 2)} = ${target}`] };
   }
-  const way = kind === 'down' ? -1 : 1;
-  const [start, by] = until(() => [some(), tidy(int(rng, 3, level === 2 ? 19 : 9) * tick)] as const, ([s, d]) => between(tidy(s + way * d), floor));
-  const target = tidy(start + way * by);
-  return {
-    ...base,
-    order: way < 0 ? `You are at ${metres(start)}. The chest is ${by} m deeper.` : `You are at ${metres(start)}. Rise ${by} m to the chest.`,
-    start,
-    target,
-    hint: 'Line up the decimal points in your head.',
-    steps: [way < 0 ? 'Deeper means take away.' : 'Rising means add.', `${start} ${way < 0 ? '-' : '+'} ${by} = ${target}`],
-  };
+  const down = rng() < 0.5;
+  const [from, by] = until(() => [some(), tidy(int(rng, 3, level === 2 ? 19 : 9) * tick)] as const, ([f, d]) => inside(tidy(down ? f + d : f - d)));
+  return hop(from, by, down, base, `Each small mark is ${tick}.`);
 }
 
 function estimate(level: Level, rng: Rng): Plan {
-  const floor = level === 1 ? -100 : level === 2 ? pick(rng, [-200, -500, -1000]) : pick(rng, [-600, -750, -1200, -2400]);
-  const every = level === 1 ? 50 : -floor;
-  const grain = -floor / (level === 1 ? 20 : 40);
-  const target = until(() => int(rng, 2, -floor / grain - 2) * -grain, (v) => Math.abs(v % every) > grain / 2 && v !== floor / 2);
-  const share = target / floor;
-  const near = share < 0.5 ? 'less' : 'more';
+  const deep = level === 1 ? 100 : level === 2 ? pick(rng, [200, 500, 1000]) : pick(rng, [600, 750, 1200, 2400]);
+  const every = level === 1 ? 50 : deep;
+  const grain = deep / (level === 1 ? 20 : 40);
+  const at = until(() => int(rng, 2, deep / grain - 2) * grain, (v) => v % every > grain / 2 && v !== deep / 2);
+  const quarters = Math.round((at / deep) * 4);
+  const near = ['the very top', 'a quarter of the way', 'halfway', 'three quarters of the way', 'the very bottom'][quarters]!;
   return {
-    floor,
-    tick: 0,
-    every,
-    order: `No small marks this time. Stop as close as you can to ${metres(target)}.`,
-    start: 0,
-    target,
-    tolerance: -floor * 0.045,
+    floor: -deep, tick: 0, every, positive: true,
+    order: `No small marks this time. Stop as close as you can to ${at}.`,
+    start: 0, target: -at, tolerance: deep * 0.045,
     hint: 'Picture halfway first. Is it above or below that?',
-    steps: [`Halfway down is ${metres(floor / 2)}.`, `${metres(target)} is ${near} than halfway.`, `It is about ${Math.round(share * 100)}% of the way down.`],
+    steps: [`Halfway down is ${deep / 2}.`, `${at} is ${at < deep / 2 ? 'less' : 'more'} than halfway.`, `The closest easy place is ${near}: ${(deep / 4) * quarters}.`],
   };
 }
 
 function fractionOf(level: Level, rng: Rng): Plan {
-  const parts = level === 1 ? pick(rng, [2, 4, 5]) : level === 2 ? pick(rng, [5, 8, 10]) : pick(rng, [6, 8, 12]);
-  const top = until(() => int(rng, 1, parts - 1), (n) => gcd(n, parts) === 1);
-  const each = level === 1 ? pick(rng, [2, 4, 5]) : level === 2 ? pick(rng, [3, 5, 6]) : pick(rng, [15, 20, 25]);
-  const floor = -parts * each;
-  const tick = level === 3 ? 5 : 1;
-  const target = -top * each;
+  const parts = level === 1 ? pick(rng, [3, 4, 5, 6, 8]) : level === 2 ? pick(rng, [3, 4, 5, 8, 10]) : pick(rng, [6, 8, 12]);
+  const top = level === 1 ? 1 : until(() => int(rng, 2, parts - 1), (n) => gcd(n, parts) === 1);
+  const each = level === 1 ? int(rng, 3, 9) : level === 2 ? pick(rng, [3, 5, 6]) : pick(rng, [15, 20, 25]);
+  const deep = parts * each;
+  const at = top * each;
   return {
-    floor,
-    tick,
-    every: parts * each,
-    order: `The sea floor is at ${metres(floor)}. The chest is ${top}/${parts} of the way down.`,
-    start: 0,
-    target,
-    tolerance: tick / 2,
+    ...whole(deep, deep, level === 3 ? 5 : 1),
+    order: `The sea floor is at ${deep}. The chest is ${top}/${parts} of the way down.`,
+    start: 0, target: -at,
     hint: `Split the whole depth into ${parts} equal parts.`,
-    steps: [`${-floor} ÷ ${parts} = ${each}, so each part is ${each} m.`, ...(top > 1 ? [`${top} parts: ${top} × ${each} = ${top * each}`] : []), `Stop at ${metres(target)}.`],
+    steps: [`${deep} ÷ ${parts} = ${each}, so each part is ${each}.`, ...(top > 1 ? [`${top} parts: ${top} × ${each} = ${at}`] : []), `Stop at ${at}.`],
   };
 }
+
+const PART: Record<number, string> = { 10: '10% is one tenth.', 25: '25% is one quarter.', 50: '50% is one half.' };
 
 function percent(level: Level, rng: Rng): Plan {
   if (level === 3) {
@@ -227,22 +226,37 @@ function percent(level: Level, rng: Rng): Plan {
     };
   }
   const deep = level === 1 ? pick(rng, [20, 40, 60]) : pick(rng, [40, 60, 80, 120]);
-  const share = until(() => (level === 1 ? pick(rng, [10, 25, 50, 75]) : int(rng, 1, 19) * 5), (s) => Number.isInteger((deep * s) / 100) && (level === 1 || ![50, 25, 75].includes(s)));
+  const share = until(() => (level === 1 ? pick(rng, [10, 25, 50]) : int(rng, 1, 19) * 5), (s) => Number.isInteger((deep * s) / 100) && (level === 1 || ![50, 25, 75].includes(s)));
   const target = -(deep * share) / 100;
   return {
     floor: -deep, tick: deep >= 80 ? 2 : 1, every: deep,
     order: `The sea floor is at ${metres(-deep)}. The chest is ${share}% of the way down.`,
     start: 0, target, tolerance: deep >= 80 ? 1 : 0.5,
-    hint: `10% of ${deep} is ${deep / 10}.`,
-    steps: [`10% of ${deep} = ${deep / 10}`, `${share}% of ${deep} = ${-target}`, `Stop at ${metres(target)}.`],
+    hint: level === 1 ? PART[share]! : `10% of ${deep} is ${deep / 10}.`,
+    steps: [...(level === 1 ? [] : [`10% of ${deep} = ${deep / 10}`]), `${share}% of ${deep} = ${-target}`, `Stop at ${metres(target)}.`],
   };
+}
+
+function speed(level: Level, rng: Rng): Plan {
+  const base = { floor: -200, tick: 5, every: 50, tolerance: 2.5 };
+  if (level === 1) {
+    const [v, t] = until(() => [int(rng, 2, 9) * 5, int(rng, 3, 9)] as const, ([p, q]) => p * q < 200);
+    return { ...base, order: `The submarine sinks ${v} m every minute. The chest is where it gets to after ${t} minutes.`, start: 0, target: -v * t, hint: 'Distance = speed × time.', steps: [`${t} × ${v} = ${v * t}`, `Stop at ${metres(-v * t)}.`] };
+  }
+  if (level === 2) {
+    const [from, v, t, down] = until(() => [int(rng, 2, 36) * 5, int(rng, 2, 6) * 5, int(rng, 3, 7), rng() < 0.5] as const, ([f, p, q, d]) => (d ? f + p * q < 200 : f - p * q > 0));
+    const to = down ? from + v * t : from - v * t;
+    return { ...base, order: `You are at ${metres(-from)}. The submarine ${down ? 'sinks' : 'rises'} ${v} m every minute. Stop where it gets to after ${t} minutes.`, start: -from, target: -to, hint: 'How far does it move altogether?', steps: [`It moves ${t} × ${v} = ${v * t} m.`, `${-from} ${down ? '-' : '+'} ${v * t} = ${-to}`, `Stop at ${metres(-to)}.`] };
+  }
+  const [t, v, later] = until(() => [int(rng, 2, 6), int(rng, 2, 9) * 5, int(rng, 5, 15)] as const, ([p, q, r]) => p !== r && r % p !== 0 && q * r < 200);
+  return { ...base, order: `The submarine sinks ${t * v} m in ${t} minutes. It keeps the same speed. The chest is where it gets to after ${later} minutes.`, start: 0, target: -v * later, hint: 'How far does it sink in 1 minute?', steps: [`${t * v} ÷ ${t} = ${v} m a minute`, `${later} × ${v} = ${v * later}`, `Stop at ${metres(-v * later)}.`] };
 }
 
 function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a;
 }
 
-const MAKERS: Record<DepthSkill, (level: Level, rng: Rng) => Plan> = { count, sums, skip, 'two-digit': twoDigit, negatives, decimals, estimate, 'fraction-of': fractionOf, percent };
+const MAKERS: Record<DepthSkill, (level: Level, rng: Rng) => Plan> = { count, sums, skip, 'two-digit': twoDigit, negatives, decimals, estimate, 'fraction-of': fractionOf, percent, speed };
 
 export function makeMission(skill: DepthSkill, level: Level, rng: Rng): Mission {
   const { every, ...plan } = MAKERS[skill](level, rng);

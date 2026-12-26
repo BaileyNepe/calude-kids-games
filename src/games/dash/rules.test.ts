@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../../engine/math';
 import { makeQuestion } from '../../maths/questions';
-import { SKILLS } from '../../maths/skills';
+import { levelsOf, SKILLS } from '../../maths/skills';
 import { GATES, gateCoins, gatesFor, LANES, makeRun, nearest, steer } from './rules';
 
 describe('the course', () => {
@@ -20,9 +20,10 @@ describe('the course', () => {
 });
 
 describe('the gates', () => {
-  it.each(SKILLS.map((s) => s.id))('have three different answers and one right one for %s', (id) => {
+  it.each(SKILLS)('have three different answers and one right one for $id', (topic) => {
+    const { id } = topic;
     const rng = makeRng(12);
-    for (const level of [1, 2, 3] as const) {
+    for (const level of levelsOf(topic)) {
       for (let i = 0; i < 40; i++) {
         const gates = gatesFor(makeQuestion(id, level, rng), rng);
         if (!gates) continue;
@@ -31,6 +32,13 @@ describe('the gates', () => {
         expect(gates.filter((g) => g.correct)).toHaveLength(1);
       }
     }
+  });
+
+  it.each([['charts', 3], ['duration', 6], ['turns', 5], ['symmetry', 1], ['graphs', 4], ['chance', 5]] as const)('leave the picture for %s level %i to the big card', (id, level) => {
+    const rng = makeRng(4);
+    const pictured = Array.from({ length: 60 }, () => makeQuestion(id, level, rng)).filter((q) => q.picture);
+    expect(pictured.length).toBeGreaterThan(0);
+    for (const q of pictured) expect(gatesFor(q, rng)).toBeNull();
   });
 
   it('only steer to gates that are open', () => {

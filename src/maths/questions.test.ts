@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { makeRng } from '../engine/math';
 import { answerText, check, choices, makeQuestion } from './questions';
 import { num, parse, rat, same } from './rational';
-import { SKILLS } from './skills';
+import { levelsOf, SKILLS, skillById } from './skills';
+import { lowered } from './tools';
 import type { Level, Question } from './types';
 
-const LEVELS: Level[] = [1, 2, 3];
-const CASES = SKILLS.flatMap((s) => LEVELS.map((level) => ({ id: s.id, level })));
+const CASES = SKILLS.flatMap((s) => levelsOf(s).map((level) => ({ id: s.id, level })));
 const RUNS = 400;
 
 function sample(id: string, level: Level, runs = RUNS): Question[] {
@@ -16,8 +16,7 @@ function sample(id: string, level: Level, runs = RUNS): Question[] {
 
 function evaluate(text: string): number {
   const js = text
-    .replace(/(\d+)²/g, '($1**2)')
-    .replace(/(\d+)³/g, '($1**3)')
+    .replace(/([\d.]+)([⁰¹²³⁴-⁹⁻]+)/g, (_, base: string, raised: string) => `(${base}**${lowered(raised).replace('−', '-')})`)
     .replace(/√(\d+)/g, 'Math.sqrt($1)')
     .replace(/(\d+)\/(\d+)/g, '($1/$2)')
     .replace(/×/g, '*')
@@ -41,14 +40,14 @@ describe.each(CASES)('$id level $level', ({ id, level }) => {
       expect(q.steps).toHaveLength(3);
       expect(q.hint.length).toBeGreaterThan(5);
       const words = [q.prompt, q.hint, ...q.steps].join(' ');
-      expect(words).not.toMatch(/undefined|NaN|Infinity|\u2014|\+ -|- -|\b1[xyn]\b|\d\.\d{4,}/);
+      expect(words).not.toMatch(/undefined|NaN|Infinity|\u2014|\+ -|- -|\b1[xyn]\b|\d\.\d{4,}|(?<!\.)\.\.(?!\.)|\?\./);
     }
   });
 
   it('ends its working on the answer', () => {
     for (const q of questions) {
       if (q.kind !== 'number' && q.kind !== 'text') continue;
-      const bare = answerText(q).replace(/^\$/, '').replace(/[° m]+$/, '');
+      const bare = answerText(q).replace(/^\$/, '').replace(/ ?(°C|°|m²|cm²|mm²|m³|cm³|mm³|km\/h|km|cm|mm|mL|min|kg|m|g|L|h|c)$/, '');
       expect(q.steps[2], q.prompt).toContain(bare);
     }
   });
@@ -61,6 +60,10 @@ describe.each(CASES)('$id level $level', ({ id, level }) => {
       expect(options, q.prompt).toHaveLength(4);
       expect(new Set(options.map((o) => o.label)).size, `${q.prompt}: ${options.map((o) => o.label).join(' | ')}`).toBe(4);
       expect(options.filter((o) => check(q, o.label).correct), q.prompt).toHaveLength(1);
+      if (q.kind === 'text' && !/simplest form/.test(q.prompt)) {
+        const right = parse(q.answer);
+        for (const w of q.wrong) expect(right !== null && parse(w.label) !== null && same(parse(w.label)!, right), `${q.prompt}: ${w.label} is right too`).toBe(false);
+      }
       for (const o of options) expect(o.correct || o.why.length > 5).toBe(true);
     }
   });
@@ -71,7 +74,7 @@ describe('answers checked a second way', () => {
     let checked = 0;
     for (const { id, level } of CASES)
       for (const q of sample(id, level, 150)) {
-        if (q.kind !== 'number' || !/^[\d\s().+\-×÷/²³√]+$/.test(q.prompt)) continue;
+        if (q.kind !== 'number' || !/^[\d\s().+\-×÷/⁰¹²³⁴-⁹⁻√]+$/.test(q.prompt)) continue;
         expect(evaluate(q.prompt), q.prompt).toBeCloseTo(num(q.answer), 9);
         checked++;
       }
@@ -79,7 +82,7 @@ describe('answers checked a second way', () => {
   });
 
   it('solves every equation by putting x back in', () => {
-    for (const level of LEVELS)
+    for (const level of levelsOf(skillById('equations')))
       for (const q of sample('equations', level)) {
         if (q.kind !== 'number') continue;
         const [left, right] = q.prompt.split('. What')[0]!.split(' = ');
@@ -90,23 +93,45 @@ describe('answers checked a second way', () => {
 
   it('keeps algebra answers equal for any x and y, and wrong ones different', () => {
     const at = (text: string): number =>
-      Function('x', 'y', 'n', `return ${text.replace(/(\d+)\(/g, '$1*(').replace(/(\d)([xyn])/g, '$1*$2').replace(/xy/g, 'x*y')}`)(1.7, -2.3, 3.1) as number;
-    for (const level of [2, 3] as const)
-      for (const q of sample('expressions', level)) {
-        if (q.kind !== 'text') continue;
-        const start = q.prompt.replace(/^(Simplify|Expand) /, '');
+      Function('x', 'y', 'n', `return ${text.replace(/(\d+)\(/g, '$1*(').replace(/\)\(/g, ')*(').replace(/(\d)([xyn])/g, '$1*$2').replace(/([xyn])\(/g, '$1*(').replace(/xy/g, 'x*y').replace(/²/g, '**2')}`)(1.7, -2.3, 3.1) as number;
+    for (const { id, level } of CASES.filter((c) => c.id === 'expressions' || c.id === 'quadratics'))
+      for (const q of sample(id, level)) {
+        if (q.kind !== 'text' || !/^(Simplify|Expand|Factorise) /.test(q.prompt)) continue;
+        const start = q.prompt.replace(/^(Simplify|Expand|Factorise) | fully$/g, '');
         expect(at(q.answer), q.prompt).toBeCloseTo(at(start), 9);
-        for (const w of q.wrong) expect(Math.abs(at(w.label) - at(start)), `${q.prompt}: ${w.label}`).toBeGreaterThan(1e-6);
+        for (const w of q.wrong) if (!q.prompt.endsWith('fully') || Math.abs(at(w.label) - at(start)) > 1e-6) expect(Math.abs(at(w.label) - at(start)), `${q.prompt}: ${w.label}`).toBeGreaterThan(1e-6);
+          else expect(w.why, `${q.prompt}: ${w.label}`).toMatch(/still|more|further|bigger/i);
       }
   });
 
   it('finds the rule that makes the pattern', () => {
-    for (const q of sample('sequences', 3)) {
-      if (q.kind !== 'text') continue;
+    for (const q of sample('sequences', 7)) {
+      if (q.kind !== 'text') throw new Error(q.prompt);
       const list = q.prompt.match(/-?\d+/g)!.map(Number);
       const made = (rule: string): number[] => [1, 2, 3, 4].map((n) => Function('n', `return ${rule.replace(/(\d)n/, '$1*n')}`)(n) as number);
       expect(made(q.answer), q.prompt).toEqual(list);
       for (const w of q.wrong) expect(made(w.label), `${q.prompt} ${w.label}`).not.toEqual(list);
+    }
+  });
+});
+
+describe('triangles', () => {
+  it('have one true name among the choices', () => {
+    const fits: Record<string, (sides: number[], angles: number[]) => boolean> = {
+      equilateral: (s) => new Set(s).size === 1,
+      isosceles: (s, a) => new Set(s.length ? s : a).size < 3,
+      scalene: (s, a) => new Set(s.length ? s : a).size === 3,
+      'right-angled': (s, a) => a.includes(90) || (s.length === 3 && s.some((c, i) => 2 * c * c === s.reduce((t, x) => t + x * x, 0) && i >= 0)),
+      'obtuse-angled': (_, a) => a.some((x) => x > 90),
+    };
+    for (const q of sample('shapes', 6)) {
+      if (q.kind !== 'text') throw new Error(q.prompt);
+      const numbers = q.prompt.match(/\d+/g)!.map(Number);
+      const [sides, angles] = q.prompt.includes('sides') ? [numbers, []] : [[], numbers];
+      if (angles.length) expect(angles.reduce((a, b) => a + b)).toBe(180);
+      else expect(Math.max(...sides) * 2).toBeLessThan(sides.reduce((a, b) => a + b));
+      expect(fits[q.answer]!(sides, angles), q.prompt).toBe(true);
+      for (const w of q.wrong) expect(fits[w.label]!(sides, angles), `${q.prompt} ${w.label}`).toBe(false);
     }
   });
 });
@@ -137,14 +162,15 @@ describe('typed answers', () => {
 });
 
 describe('hints', () => {
-  it.each(SKILLS.map((s) => s.id))('never give away the answer for %s', (id) => {
+  it.each(SKILLS)('never give away the answer for $id', (topic) => {
+    const { id } = topic;
     const rng = makeRng(31);
-    for (const level of [1, 2, 3] as const) {
+    for (const level of levelsOf(topic)) {
       for (let i = 0; i < 150; i++) {
         const q = makeQuestion(id, level, rng);
         if (q.kind !== 'number') continue;
         const answer = answerText(q).replace(/[^\d./-]/g, '');
-        const numbers: string[] = q.hint.match(/-?\d+(?:\.\d+)?(?:\/\d+)?(?![\d%])/g) ?? [];
+        const numbers: string[] = q.hint.replace(/,(?=\d{3})/g, '').match(/-?\d+(?:\.\d+)?(?:\/\d+)?(?![\d%])/g) ?? [];
         if (!q.prompt.includes(answer)) expect(numbers, `${q.prompt} | ${q.hint}`).not.toContain(answer);
       }
     }

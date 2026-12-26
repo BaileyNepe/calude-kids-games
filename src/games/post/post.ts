@@ -8,7 +8,7 @@ import { sound } from '../../engine/sound';
 import { disposeScene } from '../../engine/stage';
 import { erase, writing } from '../../engine/writing';
 import { PASTELS, Workshop, type Kit } from '../workshop';
-import { judgeDrop, makeStreet, POST_SKILLS, type Spot, type Street } from './streets';
+import { judgeDrop, makeStreet, POST_LEVELS, type Spot, type Street } from './streets';
 
 export const LETTERS = 6;
 const ROW = { gap: 1.36, y: 1.95, sign: 1.24 };
@@ -53,7 +53,7 @@ export class Post extends Workshop<Street> {
   private facing = 0;
 
   constructor(kit: Kit) {
-    super(kit, { rounds: LETTERS, skills: POST_SKILLS, make: makeStreet, reach: 11, pause: 2.2 });
+    super(kit, { rounds: LETTERS, levels: POST_LEVELS, make: makeStreet, reach: 11, pause: 2.2 });
     this.scene.add(makeMeadow(kit.theme, 11, 17, 2.6), this.owl.object, this.mail, this.chick, this.ring);
     this.owl.flying = true;
     this.mail.visible = false;

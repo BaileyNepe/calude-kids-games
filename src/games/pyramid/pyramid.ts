@@ -8,7 +8,7 @@ import { damp, fbm, makeRng, range, smoothstep } from '../../engine/math';
 import { sound } from '../../engine/sound';
 import { themeFor } from '../../island/themes';
 import { Workshop, type Kit } from '../workshop';
-import { BLOCKS, FITS, judgeBlocks, makeQuarry, PYRAMID_SKILLS, type Quarry } from './blocks';
+import { BLOCKS, FITS, judgeBlocks, makeQuarry, PYRAMID_LEVELS, type Quarry } from './blocks';
 
 export const LAYERS = 5;
 const DESERT = 7;
@@ -102,7 +102,7 @@ export class Pyramid extends Workshop<Quarry> {
 
   constructor(kit: Kit) {
     const theme = themeFor(DESERT);
-    super({ ...kit, theme }, { rounds: LAYERS, skills: PYRAMID_SKILLS, make: makeQuarry, reach: 9, pause: 2.8 });
+    super({ ...kit, theme }, { rounds: LAYERS, levels: PYRAMID_LEVELS, make: makeQuarry, reach: 9, pause: 2.8 });
     this.shape.userData.shared = true;
     const rng = makeRng(14);
     const rocks = Array.from({ length: 16 }, () => {

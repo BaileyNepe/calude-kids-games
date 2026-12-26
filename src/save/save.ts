@@ -1,4 +1,4 @@
-import { OLDEST, newLearner, recordAnswer, topicsOn, YOUNGEST, type Learner } from '../maths/learner';
+import { FIRST_YEAR, LAST_YEAR, newLearner, recordAnswer, startLevel, topicsOn, yearAt, type Learner } from '../maths/learner';
 import { ISLANDERS, type Post } from '../island/islanders';
 import type { Taught } from '../maths/lessons';
 import { SKILLS } from '../maths/skills';
@@ -11,7 +11,7 @@ export const GAMES = ['dive', 'potion', 'dash', 'stones', 'market', 'garden', 'p
 export type GameName = (typeof GAMES)[number];
 
 export interface Save {
-  version: 2;
+  version: 3;
   coins: number;
   cats: string[];
   buddy: string | null;
@@ -51,8 +51,11 @@ const whole = (v: unknown, fallback: number, least = 0, most = Number.MAX_SAFE_I
   typeof v === 'number' && Number.isFinite(v) ? Math.max(least, Math.min(most, Math.floor(v))) : fallback;
 const counts = (raw?: unknown): Record<GameName, number> => Object.fromEntries(GAMES.map((g) => [g, whole(isObject(raw) ? raw[g] : 0, 0)])) as Record<GameName, number>;
 
+const START_YEAR = 4;
+const ADDED_WITH_YEARS = ['maori', 'big', 'factors', 'tens', 'swap', 'gst', 'sentences', 'inequalities', 'quadratics', 'units', 'duration', 'volume', 'circles', 'speed', 'pythagoras', 'turns', 'symmetry', 'similar', 'charts', 'spread', 'chance'];
+
 export const freshSave = (): Save => ({
-  version: 2,
+  version: 3,
   coins: 0,
   cats: [],
   buddy: null,
@@ -68,7 +71,7 @@ export const freshSave = (): Save => ({
   resting: false,
   practise: [],
   taught: {},
-  learner: newLearner(8),
+  learner: newLearner(START_YEAR),
   sound: true,
   music: true,
   readAloud: false,
@@ -97,7 +100,7 @@ function tidyOutfits(raw: unknown, cats: readonly string[], found: readonly stri
 }
 
 function readXp(raw: Loose, level: number): number {
-  if (raw.version === 2) return whole(raw.xp, 0, 0, xpToOpen(level));
+  if (raw.version === 2 || raw.version === 3) return whole(raw.xp, 0, 0, xpToOpen(level));
   const old = oldXpToOpen(level);
   return old ? Math.floor((whole(raw.xp, 0, 0, old) / old) * xpToOpen(level)) : 0;
 }
@@ -119,23 +122,30 @@ function oldProgress(cats: readonly string[], reached: number): { level: number;
   return { level, xp: Math.floor(share * xpToOpen(level)) };
 }
 
-function tidyLearner(raw: unknown): Learner {
-  if (!isObject(raw)) return newLearner(8);
-  const learner = newLearner(whole(raw.stage, whole(raw.age, 8, YOUNGEST, OLDEST), YOUNGEST, OLDEST));
+function tidyTopics(raw: Loose, byYear: boolean): Learner['topics'] {
+  const known = SKILLS.filter(({ id }) => typeof raw[id] === 'boolean').map(({ id }) => [id, raw[id] as boolean] as const);
+  const choseEveryOne = !byYear && SKILLS.every(({ id }) => ADDED_WITH_YEARS.includes(id) || typeof raw[id] === 'boolean');
+  return Object.fromEntries([...known, ...(choseEveryOne ? ADDED_WITH_YEARS.map((id) => [id, false] as const) : [])]);
+}
+
+function tidyLearner(raw: unknown, byYear: boolean): Learner {
+  if (!isObject(raw)) return newLearner(START_YEAR);
+  const year = (v: unknown, fallback: number): number => (typeof v === 'number' ? whole(byYear ? v : yearAt(v), fallback, FIRST_YEAR, LAST_YEAR) : fallback);
+  const learner = newLearner(year(raw.stage, year(raw.age, START_YEAR)));
   learner.form = whole(raw.form, 0, -20, 20);
-  learner.fixed = typeof raw.fixed === 'number' ? whole(raw.fixed, learner.stage, YOUNGEST, OLDEST) : null;
+  learner.fixed = typeof raw.fixed === 'number' ? year(raw.fixed, learner.stage) : null;
   if (isObject(raw.topics)) {
-    for (const { id } of SKILLS) if (typeof raw.topics[id] === 'boolean') learner.topics[id] = raw.topics[id];
+    learner.topics = tidyTopics(raw.topics, byYear);
     if (!topicsOn(learner).length) learner.topics = {};
   }
   if (!isObject(raw.skills)) return learner;
-  for (const { id } of SKILLS) {
+  for (const { id, levels } of SKILLS) {
     const r = raw.skills[id];
     if (!isObject(r)) continue;
     learner.skills[id] = {
-      level: whole(r.level, 1, 1, 3) as 1 | 2 | 3,
-      run: whole(r.run, 0),
-      slips: whole(r.slips, 0),
+      level: byYear ? whole(r.level, 1, 1, levels.length) : startLevel(id, learner.stage),
+      run: byYear ? whole(r.run, 0) : 0,
+      slips: byYear ? whole(r.slips, 0) : 0,
       seen: whole(r.seen, 0),
       correct: whole(r.correct, 0),
       strength: whole(r.strength, 0, 0, 5),
@@ -172,7 +182,7 @@ export function readSave(shelf: Shelf): Save {
       resting: flag(raw.resting, false),
       practise: Array.isArray(raw.practise) ? SKILLS.map((k) => k.id).filter((id) => (raw.practise as unknown[]).includes(id)) : [],
       taught: tidyTaught(raw.taught),
-      learner: tidyLearner(raw.learner),
+      learner: tidyLearner(raw.learner, raw.version === 3),
       sound: flag(raw.sound, true),
       music: flag(raw.music, true),
       readAloud: flag(raw.readAloud, false),

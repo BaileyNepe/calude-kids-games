@@ -1,10 +1,20 @@
 import type { Rng } from '../../engine/math';
+import { sup } from '../../maths/tools';
 import type { Level } from '../../maths/types';
+import type { GameLevels } from '../levels';
 import { int, pick, shuffled, until } from '../pick';
 import type { Puzzle } from '../rounds';
 
-export const STONE_SKILLS = ['count', 'skip', 'times', 'sequences'] as const;
-export type StoneSkill = (typeof STONE_SKILLS)[number];
+export const STONE_LEVELS = {
+  count: [1, 1, 2],
+  skip: [1, 2, 3, 4],
+  times: [4, 4, 5],
+  sequences: [3, 4, 5, 7],
+  powers: [6, 9],
+  graphs: [8, 9],
+  quadratics: [10],
+} satisfies GameLevels;
+export type StoneSkill = keyof typeof STONE_LEVELS;
 export const HOPS = 3;
 export const SHOWN = 4;
 
@@ -13,6 +23,7 @@ export interface Trail extends Puzzle {
   shown: number[];
   answers: number[];
   options: number[][];
+  rule: string | null;
 }
 
 interface Pattern {
@@ -20,6 +31,7 @@ interface Pattern {
   rule: string;
   hint: string;
   tempting: (next: number, last: number) => number[];
+  of?: string;
 }
 
 const LENGTH = SHOWN + HOPS;
@@ -39,7 +51,7 @@ function counting(level: Level, rng: Rng): Pattern {
 }
 
 function skipping(level: Level, rng: Rng): Pattern {
-  const by = level === 1 ? pick(rng, [2, 5, 10]) : level === 2 ? pick(rng, [2, 3, 5, 10]) : pick(rng, [3, 4, 25, 50]);
+  const by = level === 1 ? pick(rng, [2, 5, 10]) : level === 2 ? pick(rng, [2, 3, 5, 10]) : level === 3 ? pick(rng, [3, 4]) : pick(rng, [6, 7, 8, 25, 50, 100]);
   const back = level > 1 && rng() < 0.4;
   const start = level === 1 ? 1 : int(rng, 1, 4);
   const from = back ? (start + LENGTH - 1) * by : start * by;
@@ -58,7 +70,7 @@ function growing(level: Level, rng: Rng): Pattern {
     const by = pick(rng, [3, 4, 6, 7, 8, 9]);
     return steady(back ? int(rng, by * 6 + 2, 80) : int(rng, 1, 20), back ? -by : by, byRule(back ? -by : by), 'Find the jump between two stones that are side by side.');
   }
-  const kind = level === 2 ? pick(rng, ['double', 'below', 'grow'] as const) : pick(rng, ['squares', 'add-two', 'triple', 'shrink'] as const);
+  const kind = level === 2 ? pick(rng, ['double', 'triple', 'shrink'] as const) : level === 3 ? 'below' : pick(rng, ['grow', 'squares', 'add-two'] as const);
   switch (kind) {
     case 'double': {
       const from = pick(rng, [1, 2, 3, 5]);
@@ -90,13 +102,46 @@ function growing(level: Level, rng: Rng): Pattern {
   }
 }
 
-const MAKERS: Record<StoneSkill, (level: Level, rng: Rng) => Pattern> = { count: counting, skip: skipping, times: tables, sequences: growing };
+function squaring(level: Level, rng: Rng): Pattern {
+  if (level === 1) {
+    const from = int(rng, 1, 5);
+    return { all: Array.from({ length: LENGTH }, (_, i) => (from + i) ** 2), rule: 'These are square numbers.', hint: `${from} × ${from}, then ${from + 1} × ${from + 1}.`, tempting: (n) => [n - 2, n + 2, n - 1, n + 10] };
+  }
+  const base = pick(rng, [2, 3]);
+  const from = base === 2 ? int(rng, 0, 3) : 0;
+  return { all: Array.from({ length: LENGTH }, (_, i) => base ** (from + i)), rule: `These are powers of ${base}, starting at ${base}${sup(from)}.`, hint: `The first stone is ${base}${sup(from)} and the next is ${base}${sup(from + 1)}.`, tempting: (n, last) => [last + base, last * (base + 1), n - 10, n + 10] };
+}
+
+const LETTER = ['', 'x', '2x', '3x', '4x', '5x'];
+const tail = (c: number): string => (c ? ` ${c < 0 ? '-' : '+'} ${Math.abs(c)}` : '');
+
+function byRuleOf(rule: string, y: (x: number) => number, asks: string, tempting: Pattern['tempting']): Pattern {
+  const next = SHOWN + 1;
+  return { of: rule, all: Array.from({ length: LENGTH }, (_, i) => y(i + 1)), rule: `Put x = ${next} into ${rule} to get ${y(next)}.`, hint: asks, tempting };
+}
+
+function lines(level: Level, rng: Rng): Pattern {
+  const m = level === 1 ? int(rng, 2, 5) : -int(rng, 2, 5);
+  const c = until(() => int(rng, -6, 9), (n) => n !== 0);
+  const rule = `y = ${m < 0 ? '-' : ''}${LETTER[Math.abs(m)]}${tail(c)}`;
+  return byRuleOf(rule, (x) => m * x + c, `Start with ${m} × x. Then ${c < 0 ? 'take away' : 'add'} ${Math.abs(c)}.`, (n) => [n + 1, n - 1, n + m, n - c, n + 2]);
+}
+
+function curves(_: Level, rng: Rng): Pattern {
+  const b = pick(rng, [-4, -3, -2, 0, 1, 2, 3]);
+  const c = until(() => int(rng, -5, 6), (n) => b !== 0 || n !== 0);
+  const middle = b ? ` ${b < 0 ? '-' : '+'} ${LETTER[Math.abs(b)]}` : '';
+  return byRuleOf(`y = x²${middle}${tail(c)}`, (x) => x * x + b * x + c, 'x² means x times x. Work that out first.', (n, last) => [n + 2, n - 2, last + 2, n + 1, n - 1]);
+}
+
+const MAKERS: Record<StoneSkill, (level: Level, rng: Rng) => Pattern> = { count: counting, skip: skipping, times: tables, sequences: growing, powers: squaring, graphs: lines, quadratics: curves };
+const MAY_GO_BELOW: readonly StoneSkill[] = ['sequences', 'graphs', 'quadratics'];
 
 export const signed = (n: number): string => (n < 0 ? `−${-n}` : `${n}`);
-export const patternSoFar = (numbers: readonly number[]): string => `${numbers.join(', ')}, ... Which stone comes next?`;
+export const ask = (rule: string | null, numbers: readonly number[]): string => (rule ? `The rule is ${rule}. What is y when x is ${numbers.length + 1}?` : `${numbers.join(', ')}, ... Which stone comes next?`);
 
 export function makeTrail(skill: StoneSkill, level: Level, rng: Rng): Trail {
-  const { all, rule, hint, tempting } = until(() => MAKERS[skill](level, rng), (p) => (skill === 'sequences' || p.all.every((n) => n >= 0)) && new Set(p.all).size === LENGTH);
+  const { all, rule, hint, tempting, of = null } = until(() => MAKERS[skill](level, rng), (p) => (MAY_GO_BELOW.includes(skill) || p.all.every((n) => n >= 0)) && new Set(p.all).size === LENGTH);
   const answers = all.slice(SHOWN);
   const positive = all.every((n) => n >= 0);
   const options = answers.map((answer, i) => {
@@ -112,7 +157,8 @@ export function makeTrail(skill: StoneSkill, level: Level, rng: Rng): Trail {
     shown: all.slice(0, SHOWN),
     answers,
     options,
-    order: patternSoFar(all.slice(0, SHOWN)),
+    rule: of,
+    order: ask(of, all.slice(0, SHOWN)),
     hint,
     steps: [rule, `The pattern goes ${all.join(', ')}.`],
   };

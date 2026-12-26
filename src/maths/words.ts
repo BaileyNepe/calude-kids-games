@@ -20,6 +20,11 @@ export function read(prompt: string): Reading {
   return { given, ask: parts[at]!, plain: false };
 }
 
+export function spokenPrompt(q: Question): string {
+  const asked = q.spoken ?? q.prompt;
+  return q.kind === 'mistake' ? `${asked} ${q.lines.join('. ')}` : asked;
+}
+
 export const isSum = (text: string): boolean => wordless(text);
 
 export function howTo(q: Question, choosing = false): string {

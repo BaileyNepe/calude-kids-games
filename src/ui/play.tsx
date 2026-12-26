@@ -11,7 +11,7 @@ import { Maths } from './maths';
 import { read } from '../maths/words';
 import { Ask, Button, Pad, ReadButton, Sorter, Steps, useReadAloud } from './parts';
 import type { Question } from '../maths/types';
-import { Picture, showsWithHint, showsWithQuestion } from './picture';
+import { isBig, Picture, showsWithHint, showsWithQuestion } from './picture';
 import { QuestionCard } from './question';
 
 const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
@@ -63,7 +63,7 @@ export function Order({ title, text, how, message, right, hint, steps, hinted, m
         <ReadButton text={text} />
       </div>
       <Ask reading={read(text)} />
-      {picture && !answer && <div className="picture"><Picture picture={picture} /></div>}
+      {picture && !answer && <div className={`picture ${isBig(picture) ? 'big' : ''}`}><Picture picture={picture} /></div>}
       {!message && !hinted && <p className="how-to">{how}</p>}
       <div aria-live="polite">
         {message && right && <p className="note yes with-icon"><Icon.tick /><span><Maths>{message}</Maths></span></p>}

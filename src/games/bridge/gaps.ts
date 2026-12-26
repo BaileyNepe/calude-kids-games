@@ -1,11 +1,21 @@
 import type { Rng } from '../../engine/math';
 import { add, compare, decimal, rat, same, sub, type Rat } from '../../maths/rational';
+import { sup } from '../../maths/tools';
 import type { Level } from '../../maths/types';
+import type { GameLevels } from '../levels';
 import { int, pick, shuffled, until } from '../pick';
 import type { Puzzle, Verdict } from '../rounds';
 
-export const BRIDGE_SKILLS = ['bonds', 'sums', 'two-digit', 'add-sub', 'decimals', 'fraction-sums'] as const;
-export type BridgeSkill = (typeof BRIDGE_SKILLS)[number];
+export const BRIDGE_LEVELS = {
+  bonds: [1, 1, 2],
+  sums: [1, 2, 2],
+  'two-digit': [2, 3, 3],
+  'add-sub': [3, 4, 4, 4, 5, 5],
+  'fraction-sums': [4, 5, 7],
+  powers: [6, 7, 9],
+  pythagoras: [9, 10],
+} satisfies GameLevels;
+export type BridgeSkill = keyof typeof BRIDGE_LEVELS;
 export const PLANKS = 5;
 
 export interface Plank {
@@ -81,6 +91,7 @@ function twoDigit(level: Level, rng: Rng): Plan {
 }
 
 function addSub(level: Level, rng: Rng): Plan {
+  if (level > 3) return decimals(level - 3, rng);
   const draw = (): number => (level === 1 ? int(rng, 2, 12) * 50 : level === 2 ? int(rng, 12, 58) * 10 : int(rng, 121, 589));
   const parts = until(() => Array.from({ length: level === 1 ? 2 : pick(rng, [2, 3]) }, draw), (p) => new Set(p).size === p.length && p.reduce((a, b) => a + b) <= 1000).map(whole);
   const gap = whole(total(parts).n);
@@ -132,7 +143,37 @@ function fractionSums(level: Level, rng: Rng): Plan {
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 
-const MAKERS: Record<BridgeSkill, (level: Level, rng: Rng) => Plan> = { bonds, sums, 'two-digit': twoDigit, 'add-sub': addSub, decimals, 'fraction-sums': fractionSums };
+function powers(level: Level, rng: Rng): Plan {
+  const square = (n: number): Plank => ({ size: rat(n * n), name: `${n}²` });
+  const cube = (n: number): Plank => ({ size: rat(n ** 3), name: `${n}³` });
+  const root = (n: number): Plank => ({ size: rat(n), name: `√${n * n}` });
+  const other = (): Plank => {
+    const [n, p] = pick(rng, [[2, 4], [2, 5], [3, 0], [7, 0], [9, 1], [5, 1]] as const);
+    return { size: rat(n ** p), name: `${n}${sup(p)}` };
+  };
+  const kinds = level === 1 ? [() => square(int(rng, 2, 7)), () => square(int(rng, 2, 7)), () => cube(pick(rng, [2, 3]))] : level === 2 ? [() => root(int(rng, 2, 12)), () => root(int(rng, 2, 12)), () => square(int(rng, 2, 5))] : [other, () => root(int(rng, 2, 12)), () => square(int(rng, 2, 5))];
+  const draw = (): Plank => pick(rng, kinds)();
+  const parts = until(() => [draw(), draw()], ([p, q]) => !same(p!.size, q!.size));
+  const gap = whole(total(parts).n);
+  return {
+    ...bridge(rng, parts, gap, draw, [parts.map((p) => `${p.name} = ${p.size.n}`).join(' and '), `${parts.map((p) => p.size.n).join(' + ')} = ${gap.name}`]),
+    hint: level === 1 ? 'The little number says how many of them to multiply together.' : level === 2 ? '√ means: which number times itself makes this?' : 'Work out each plank first. Anything to the power of 0 is 1.',
+  };
+}
+
+const TRIPLES = [[3, 4, 5], [6, 8, 10], [5, 12, 13], [9, 12, 15], [8, 15, 17], [12, 16, 20], [7, 24, 25], [15, 20, 25]] as const;
+
+function pythagoras(level: Level, rng: Rng): Plan {
+  const [a, b, c] = pick(rng, TRIPLES.slice(1));
+  const [up, along] = rng() < 0.5 ? [a, b] : [b, a];
+  const long = level === 1 ? c : along;
+  const parts = until(() => { const p = int(rng, 1, long - 1); return [p, long - p]; }, ([p, q]) => p !== q).map(whole);
+  const plan = bridge(rng, parts, { size: rat(long), name: '?' }, () => whole(int(rng, 1, long - 1)));
+  if (level === 1) return { ...plan, order: `A ramp goes ${along} m across and ${up} m up. Pick planks that are as long as its slope.`, hint: 'Square both sides, add them, then find the square root.', steps: [`${along}² + ${up}² = ${along ** 2} + ${up ** 2} = ${c * c}`, `√${c * c} = ${c}, so the slope is ${c} m.`, `${sumOf(parts)} = ${c}`] };
+  return { ...plan, order: `A ${c} m rope runs from the bottom of one side up to a hook ${up} m high on the other. Pick planks as long as the gap between the sides.`, hint: `The rope is the longest side. Take ${up}² away from ${c}².`, steps: [`${c}² - ${up}² = ${c * c} - ${up ** 2} = ${along ** 2}`, `√${along ** 2} = ${along}, so the gap is ${along} m.`, `${sumOf(parts)} = ${along}`] };
+}
+
+const MAKERS: Record<BridgeSkill, (level: Level, rng: Rng) => Plan> = { bonds, sums, 'two-digit': twoDigit, 'add-sub': addSub, 'fraction-sums': fractionSums, powers, pythagoras };
 
 export const makeGap = (skill: BridgeSkill, level: Level, rng: Rng): Gap => ({ skill, level, laid: [], ...until(() => MAKERS[skill](level, rng), (p) => p.planks.length > 3) });
 

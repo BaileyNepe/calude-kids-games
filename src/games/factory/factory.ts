@@ -8,7 +8,7 @@ import { damp } from '../../engine/math';
 import { sound } from '../../engine/sound';
 import { disposeScene } from '../../engine/stage';
 import { PASTELS, Workshop, type Kit } from '../workshop';
-import { FACTORY_SKILLS, judgeBatch, makeBatch, type Batch } from './boxes';
+import { FACTORY_LEVELS, judgeBatch, makeBatch, type Batch } from './boxes';
 
 export const BATCHES = 5;
 const CELL = 0.4;
@@ -65,7 +65,7 @@ export class Factory extends Workshop<Batch> {
   private lidDrop = 0;
 
   constructor(kit: Kit) {
-    super(kit, { rounds: BATCHES, skills: FACTORY_SKILLS, make: makeBatch, reach: 8, pause: 2.8 });
+    super(kit, { rounds: BATCHES, levels: FACTORY_LEVELS, make: makeBatch, reach: 8, pause: 2.8 });
     const end = (side: number): THREE.BufferGeometry => new THREE.ConeGeometry(0.095, 0.12, 9).rotateZ((side * Math.PI) / 2).translate(side * 0.15, 0, 0);
     this.shells = new THREE.InstancedMesh(new THREE.SphereGeometry(0.128, 18, 12), paint(0xffffff, { roughness: 0.22 }), MOST);
     this.wraps = new THREE.InstancedMesh(mergeGeometries([end(-1), end(1)])!, paint(0xffffff, { roughness: 0.4 }), MOST);

@@ -9,14 +9,16 @@ import type { Choice, Question, Reply } from '../maths/types';
 import type { SaveBox } from '../save/save';
 import { Icon } from './icons';
 import { Maths } from './maths';
-import { howTo, read, rightLine } from '../maths/words';
+import { howTo, read, rightLine, spokenPrompt } from '../maths/words';
 import { Ask, Button, ReadButton, Sorter, Steps, Tries, useReadAloud } from './parts';
-import { Grid, Picture, showsWithHint, showsWithQuestion } from './picture';
+import { Grid, isBig, Picture, showsWithHint, showsWithQuestion } from './picture';
+import { wordArt } from './pictures/ink';
 
 type Stage = { name: 'ask' } | { name: 'retry'; why: string; said: string } | { name: 'right'; note: string } | { name: 'learn'; why: string; said: string } | { name: 'noted'; correct: boolean };
 export type Asking = 'play' | 'challenge' | 'find' | 'lesson';
 
 const NOTED_FOR = 850;
+const SHORT = 12;
 
 interface CardProps {
   question: Question;
@@ -54,7 +56,7 @@ function Keypad({ question, value, onValue, onEnter }: { question: Extract<Quest
       <output className="typed" aria-label="Your answer">
         {unit === '$' && <b>$</b>}
         {value ? <Maths>{value.endsWith('/') ? `${value}?` : value}</Maths> : <i>?</i>}
-        {unit && unit !== '$' && <b>{unit}</b>}
+        {unit && unit !== '$' && <b><Maths>{unit}</Maths></b>}
       </output>
       <div className="keypad">
         {['7', '8', '9', '4', '5', '6', '1', '2', '3', '-', '0', '.'].map((k) => (
@@ -99,7 +101,7 @@ export function QuestionCard({ question, save, readAloud, title, asking = 'play'
   const offered = useMemo<Choice[]>(() => (question.kind === 'number' || question.kind === 'text' ? choices(question) : []), [question]);
   const step = asking === 'lesson' ? goBackTo(question) : null;
   const guided = asking === 'play' || asking === 'lesson';
-  const spoken = question.kind === 'mistake' ? `${question.prompt} ${question.lines.join('. ')}` : question.prompt;
+  const spoken = spokenPrompt(question);
   const aloud =
     stage.name === 'ask' ? (hinted ? question.hint : spoken)
     : stage.name === 'retry' ? `${stage.why === NOT_YET ? 'Not quite.' : stage.why} ${question.hint} ${step ?? ''}`
@@ -164,7 +166,7 @@ export function QuestionCard({ question, save, readAloud, title, asking = 'play'
       </header>
       <div className="asks">
         <Ask reading={read(question.prompt)} />
-        {question.picture && pictured && question.kind !== 'point' && <div className="picture"><Picture picture={question.picture} /></div>}
+        {question.picture && pictured && question.kind !== 'point' && <div className={`picture ${isBig(question.picture) ? 'big' : ''}`}><Picture picture={question.picture} /></div>}
         {stage.name === 'retry' && (
           <div className="note miss" aria-live="polite">
             <h3>{stage.said ? <>Not <Maths>{stage.said}</Maths></> : 'Not quite'}</h3>
@@ -179,10 +181,11 @@ export function QuestionCard({ question, save, readAloud, title, asking = 'play'
       <div className="answers">
         {!over && question.kind === 'number' && !picking && <Keypad question={question} value={typed} onValue={setTyped} onEnter={() => submit()} />}
         {!over && picking && (
-          <div className={`choices ${tapping && offered.every((c) => c.label.length <= 6) ? 'large' : ''}`}>
+          <div className={`choices ${offered.some((c) => c.label.length > SHORT) ? '' : tapping && offered.every((c) => c.label.length <= 6) ? 'large' : 'short'}`}>
             {offered.map((c) => (
               <button key={c.label} type="button" className={picked === c.label ? 'chosen' : ''} disabled={gone.includes(c.label)} aria-pressed={picked === c.label} onClick={() => { sound.play('tap'); setPicked(c.label); }}>
-                <Maths>{c.label}</Maths>
+                {wordArt(c.label) && <svg viewBox="0 0 40 40" aria-hidden="true">{wordArt(c.label)}</svg>}
+                <span><Maths>{c.label}</Maths></span>
               </button>
             ))}
           </div>
@@ -191,7 +194,7 @@ export function QuestionCard({ question, save, readAloud, title, asking = 'play'
         {!over && question.kind === 'order' && (
           <Sorter items={question.items.map((i) => ({ name: i.label, label: <Maths>{i.label}</Maths> }))} order={order} onOrder={setOrder} low="smallest" high="biggest" />
         )}
-        {question.kind === 'point' && <div className="picture wide"><Grid size={question.size} points={stage.name === 'learn' ? [question.target] : []} picked={stage.name === 'learn' ? null : point} {...(over ? {} : { onPick: setPoint })} /></div>}
+        {question.kind === 'point' && <div className="picture wide"><Grid size={question.size} {...(question.from ? { from: question.from } : {})} points={stage.name === 'learn' ? [question.target] : []} picked={stage.name === 'learn' ? null : point} {...(over ? {} : { onPick: setPoint })} /></div>}
         {question.kind === 'mistake' && (
           <ol className="working">
             {question.lines.map((line, i) => (

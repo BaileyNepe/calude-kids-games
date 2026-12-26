@@ -1,10 +1,22 @@
 import type { Rng } from '../../engine/math';
+import { sup } from '../../maths/tools';
 import type { Level } from '../../maths/types';
+import type { GameLevels } from '../levels';
 import { int, pick, shuffled, until } from '../pick';
 import type { Puzzle, Verdict } from '../rounds';
 
-export const PYRAMID_SKILLS = ['shapes', 'area', 'angles', 'equivalent', 'expressions'] as const;
-export type PyramidSkill = (typeof PYRAMID_SKILLS)[number];
+export const PYRAMID_LEVELS = {
+  bonds: [1, 2, 3],
+  shapes: [1, 2, 2],
+  area: [3, 4, 7],
+  equivalent: [4, 5],
+  angles: [5, 7, 8],
+  factors: [5, 7, 7, 8],
+  swap: [6, 7, 9],
+  expressions: [7, 8, 8],
+  quadratics: [10],
+} satisfies GameLevels;
+export type PyramidSkill = keyof typeof PYRAMID_LEVELS;
 export const FITS = 3;
 export const BLOCKS = 6;
 
@@ -172,34 +184,125 @@ function angles(level: Level, rng: Rng): Plan {
   return { blocks, order: `Pick the ${FITS} blocks where the missing angle is ${want}°.`, hint: level === 2 ? 'A straight line is 180°. So are the 3 angles in a triangle.' : 'A line and a triangle make 180°. A shape with 4 sides makes 360°.', steps: ['Add the angles you know.', `Take them from 180°${level === 3 ? ', or 360° for 4 sides' : ''}.`, `Find the ${FITS} that leave ${want}°.`] };
 }
 
-const WANTED: Record<Level, [number, number][]> = {
-  1: [[1, 2], [1, 3], [1, 4], [3, 4]],
-  2: [[2, 3], [2, 5], [3, 5], [3, 4], [5, 6]],
-  3: [[1, 4], [3, 4], [2, 5], [3, 5], [1, 5], [7, 10]],
-};
+const words = (text: string, fits: boolean, why: string): Block => ({ face: { kind: 'text', text }, name: text, fits, why: fits ? '' : why });
+
+function bonds(level: Level, rng: Rng): Plan {
+  const want = level === 1 ? int(rng, 5, 10) : level === 2 ? int(rng, 12, 20) : 100;
+  const step = level === 3 ? 5 : 1;
+  const block = (p: number, q: number): Block => words(`${p} + ${q}`, p + q === want, `${p} + ${q} = ${p + q}, not ${want}.`);
+  const parts = Array.from({ length: want / step - 1 }, (_, i) => (i + 1) * step);
+  const off = level === 3 ? [-10, 10, -5, 5] : [-1, 1, -2, 2];
+  return {
+    blocks: choose(rng, parts.map((p) => block(p, want - p)), parts.flatMap((p) => off.map((d) => [p, want - p + d] as const)).filter(([, q]) => q > 0).map(([p, q]) => block(p, q))),
+    order: `Pick the ${FITS} blocks that make ${want}.`, hint: level === 1 ? 'Start at the first number and count on.' : level === 2 ? 'Can you make 10 first?' : 'Add the tens first, then the ones.',
+    steps: ['Add the two numbers on each block.', `Find the ${FITS} that make ${want}.`],
+  };
+}
+
+const WANTED: readonly [number, number][][] = [
+  [[1, 2], [1, 3], [1, 4], [3, 4]],
+  [[2, 3], [2, 5], [3, 5], [3, 4], [5, 6]],
+];
 
 function equivalent(level: Level, rng: Rng): Plan {
-  const [n, d] = pick(rng, WANTED[level]);
-  const text = (t: string, value: number): Block => {
-    const fits = Math.abs(value - n / d) < 1e-9;
-    return { face: { kind: 'text', text: t }, name: t, fits, why: fits ? '' : `${t} is ${value > n / d ? 'more' : 'less'} than ${n}/${d}.` };
-  };
-  const times = shuffled(rng, [2, 3, 4, 5, 6].filter((k) => d * k <= (level === 1 ? 24 : 40)));
-  const good = times.map((k) => text(`${n * k}/${d * k}`, n / d));
-  const bad = times.flatMap((k) => [text(`${n * k + 1}/${d * k}`, (n * k + 1) / (d * k)), text(`${n * k}/${d * k + 1}`, (n * k) / (d * k + 1)), text(`${n + k}/${d + k}`, (n + k) / (d + k))]).filter((b) => !b.fits && b.face.kind === 'text' && !/^(\d+)\/\1$/.test(b.face.text));
+  const [n, d] = pick(rng, WANTED[level - 1]!);
+  const { good, bad } = fractionsLike(n, d, level === 1 ? 24 : 40, rng);
+  const blocks = choose(rng, good, bad);
   const rule = 'Times the top and the bottom by the same number.';
-  if (level < 3) {
-    const blocks = choose(rng, good, bad);
-    return { blocks, order: `Pick the ${FITS} blocks that are equal to ${n}/${d}.`, hint: rule, steps: [rule, `${n}/${d} = ${blocks.filter((b) => b.fits).map((b) => b.name).join(' = ')}`] };
+  return { blocks, order: `Pick the ${FITS} blocks that are equal to ${n}/${d}.`, hint: rule, steps: [rule, `${n}/${d} = ${blocks.filter((b) => b.fits).map((b) => b.name).join(' = ')}`] };
+}
+
+const amount = (n: number, d: number) => (text: string, value: number): Block => words(text, Math.abs(value - n / d) < 1e-9, `${text} is ${value > n / d ? 'more' : 'less'} than ${n}/${d}.`);
+
+function fractionsLike(n: number, d: number, most: number, rng: Rng): { good: Block[]; bad: Block[] } {
+  const block = amount(n, d);
+  const times = shuffled(rng, [2, 3, 4, 5, 6].filter((k) => d * k <= most));
+  const near = times.flatMap((k) => [[n * k + 1, d * k], [n * k, d * k + 1], [n + k, d + k]] as const).filter(([p, q]) => p !== q);
+  return { good: times.map((k) => block(`${n * k}/${d * k}`, n / d)), bad: near.map(([p, q]) => block(`${p}/${q}`, p / q)).filter((b) => !b.fits) };
+}
+
+const SWAPS: readonly [number, number][][] = [
+  [[1, 4], [3, 4], [2, 5], [3, 5], [1, 5], [7, 10]],
+  [[3, 20], [7, 20], [13, 20], [9, 25], [6, 25], [11, 50], [17, 50]],
+];
+
+function swap(level: Level, rng: Rng): Plan {
+  if (level === 3) {
+    const want = pick(rng, [20, 30, 40, 60, 70, 80, 90]);
+    const all = [20, 40, 50, 60, 80, 120, 150, 200].filter((s) => (want * s) % 100 === 0).map((s) => [(want * s) / 100, s] as const);
+    const block = (n: number, s: number): Block => words(`${n} out of ${s}`, n * 100 === want * s, `${n} out of ${s} is ${n * 100 > want * s ? 'more' : 'less'} than ${want}%.`);
+    const near = all.flatMap(([n, s]) => [block(n + s / 10, s), block(n - s / 20, s)]).filter((b) => !b.fits && !/^(0|-\d+) |\./.test(b.name));
+    return { blocks: choose(rng, all.map(([n, s]) => block(n, s)), near), order: `Pick the ${FITS} blocks that are the same as ${want}%.`, hint: '10% is the same as dividing by 10.', steps: ['Find 10% of the second number.', `Times that by ${want / 10} to get ${want}%.`, `Find the ${FITS} that match.`] };
   }
+  const [n, d] = pick(rng, SWAPS[level - 1]!);
+  const block = amount(n, d);
+  const { good, bad } = fractionsLike(n, d, 200, rng);
   const hundredths = (100 / d) * n;
-  const others = shuffled(rng, [hundredths + 10, hundredths - 10, n * 10 + d, d * 10 + n, hundredths + 5].filter((h) => h > 0 && h < 100 && h !== hundredths));
+  const others = shuffled(rng, [hundredths + 10, hundredths - 10, n * 10 + d, d * 10 + n, hundredths + 5].filter((h, i, list) => h > 0 && h < 100 && h !== hundredths && list.indexOf(h) === i));
   const dot = (h: number): string => `${h / 100}`;
   return {
-    blocks: shuffled(rng, [good[0]!, text(dot(hundredths), n / d), text(`${hundredths}%`, n / d), bad[0]!, text(dot(others[0]!), others[0]! / 100), text(`${others[1]!}%`, others[1]! / 100)]),
+    blocks: shuffled(rng, [good[0]!, block(dot(hundredths), n / d), block(`${hundredths}%`, n / d), bad[0]!, block(dot(others[0]!), others[0]! / 100), block(`${others[1]!}%`, others[1]! / 100)]),
     order: `Pick the ${FITS} blocks that are equal to ${n}/${d}.`,
     hint: `Change ${n}/${d} into hundredths.`,
     steps: [`${n}/${d} = ${hundredths}/100`, `So it is ${hundredths}% and ${dot(hundredths)}.`],
+  };
+}
+
+const hcf = (x: number, y: number): number => (y ? hcf(y, x % y) : x);
+const smallestFactor = (n: number): number => [2, 3, 5, 7].find((p) => p < n && n % p === 0) ?? n;
+
+function factors(level: Level, rng: Rng): Plan {
+  if (level === 1) {
+    const want = pick(rng, [24, 30, 36, 40, 42, 48, 60]);
+    const all = Array.from({ length: want / 2 }, (_, i) => i + 2).filter((n) => n < want);
+    const block = (n: number): Block => words(`${n}`, want % n === 0, `${want} is not in the ${n} times table.`);
+    const list = all.filter((n) => n <= 20).map(block);
+    return { blocks: choose(rng, list.filter((b) => b.fits), list.filter((b) => !b.fits)), order: `Pick the ${FITS} blocks that are factors of ${want}.`, hint: `A factor goes into ${want} with nothing left over.`, steps: [`Which times tables have ${want} in them?`, `Find the ${FITS} that divide ${want} exactly.`] };
+  }
+  if (level === 2) {
+    const list = Array.from({ length: 45 }, (_, i) => 11 + i * 2).map((n) => {
+      const by = smallestFactor(n);
+      return words(`${n}`, by === n, `${n} = ${by} × ${n / by}, so it is not prime.`);
+    });
+    return { blocks: choose(rng, list.filter((b) => b.fits), list.filter((b) => !b.fits)), order: `Pick the ${FITS} blocks that are prime numbers.`, hint: 'A prime number has just two factors, 1 and itself.', steps: ['Try dividing each number by 3, 5 and 7.', `Find the ${FITS} that will not divide.`] };
+  }
+  if (level === 3) {
+    const want = int(rng, 3, 9);
+    const block = (p: number, q: number): Block => words(`${p} and ${q}`, hcf(p, q) === want, `The highest common factor of ${p} and ${q} is ${hcf(p, q)}.`);
+    const list = Array.from({ length: 80 }, () => until(() => [int(rng, 2, 6), int(rng, 2, 7)] as const, ([p, q]) => p < q)).map(([p, q]) => block(p * want, q * want));
+    const near = Array.from({ length: 80 }, () => until(() => [want * int(rng, 2, 5), int(rng, 8, 50)] as const, ([p, q]) => p < q && hcf(p, q) !== want)).map(([p, q]) => block(p, q));
+    return { blocks: choose(rng, list.filter((b) => b.fits), [...list.filter((b) => !b.fits), ...near]), order: `Pick the ${FITS} blocks where the highest common factor is ${want}.`, hint: `${want} has to go into both numbers. Does anything bigger go into both?`, steps: [`Divide both numbers by ${want}.`, 'Nothing else should divide both answers.', `Find the ${FITS} blocks that work.`] };
+  }
+  const power = (n: number, p: number): string => (p === 1 ? `${n}` : `${n}${sup(p)}`);
+  const [p, i, q, j] = pick(rng, [[2, 2, 3, 2], [2, 3, 3, 2], [2, 2, 5, 2], [2, 4, 3, 1], [2, 3, 5, 1], [2, 2, 3, 3], [3, 2, 5, 1]] as const);
+  const want = p ** i * q ** j;
+  const block = (text: string, value: number): Block => words(text, value === want, `${text} = ${value}, not ${want}.`);
+  const product = (x: number, y: number): Block => block(`${power(p, x)} × ${power(q, y)}`, p ** x * q ** y);
+  return {
+    blocks: choose(rng,
+      [product(i, j), block(`${p ** i} × ${power(q, j)}`, want), block([...Array<number>(i).fill(p), ...Array<number>(j).fill(q)].join(' × '), want), ...(j > 1 ? [block(`${power(p, i)} × ${q ** j}`, want)] : [])],
+      [product(i + 1, j), product(i, j + 1), product(j, i), ...(i > 1 ? [product(i - 1, j)] : []), block(`${p * i} × ${q * j}`, p * i * q * j)].filter((b) => !b.fits)),
+    order: `Pick the ${FITS} blocks that are equal to ${want}.`, hint: `${power(p, i)} means ${Array(i).fill(p).join(' × ')}.`,
+    steps: [`${want} = ${p ** i} × ${q ** j}`, `${p ** i} = ${power(p, i)}${j > 1 ? ` and ${q ** j} = ${power(q, j)}` : ''}`, `So ${want} = ${power(p, i)} × ${power(q, j)}`],
+  };
+}
+
+function quadratics(_: Level, rng: Rng): Plan {
+  const [p, q] = until(() => [int(rng, 1, 6), int(rng, 2, 7)] as const, ([m, n]) => m < n);
+  const whole = `(x + ${p})(x + ${q})`;
+  const block = (text: string, b: number, c: number): Block => {
+    const fits = b === p + q && c === p * q;
+    const at = [1, 2, 3].find((x) => b * x + c !== (p + q) * x + p * q) ?? 1;
+    return words(text, fits, `When x is ${at}, ${text} is ${at * at + b * at + c} but ${whole} is ${(at + p) * (at + q)}.`);
+  };
+  const open = (b: number, c: number): Block => block(`x² + ${b === 1 ? '' : b}x + ${c}`, b, c);
+  return {
+    blocks: choose(rng,
+      [open(p + q, p * q), block(`(x + ${q})(x + ${p})`, p + q, p * q), block(`x² + ${p === 1 ? '' : p}x + ${q}x + ${p * q}`, p + q, p * q), block(`x(x + ${p + q}) + ${p * q}`, p + q, p * q)],
+      [open(p * q, p + q), block(`x² + ${p * q}`, 0, p * q), open(p + q, p + q), open(p + q + 1, p * q), block(`(x + ${p + q})(x + ${p * q})`, p + q + p * q, (p + q) * p * q)].filter((b) => !b.fits)),
+    order: `Pick the ${FITS} blocks that mean the same as ${whole}.`,
+    hint: 'Times everything in the first brackets by everything in the second.',
+    steps: [`x × x = x², and ${p} × ${q} = ${p * q}`, `${p === 1 ? 'x' : `${p}x`} + ${q}x = ${p + q}x`, `${whole} = x² + ${p + q}x + ${p * q}`],
   };
 }
 
@@ -243,7 +346,7 @@ function expressions(level: Level, rng: Rng): Plan {
   };
 }
 
-const MAKERS: Record<PyramidSkill, (level: Level, rng: Rng) => Plan> = { shapes, area, angles, equivalent, expressions };
+const MAKERS: Record<PyramidSkill, (level: Level, rng: Rng) => Plan> = { bonds, shapes, area, equivalent, angles, factors, swap, expressions, quadratics };
 
 export const makeQuarry = (skill: PyramidSkill, level: Level, rng: Rng): Quarry => ({ skill, level, ...MAKERS[skill](level, rng) });
 

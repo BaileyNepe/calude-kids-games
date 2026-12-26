@@ -1,10 +1,21 @@
 import type { Rng } from '../../engine/math';
+import { sup } from '../../maths/tools';
 import type { Level } from '../../maths/types';
-import { int, until } from '../pick';
+import type { GameLevels } from '../levels';
+import { int, pick, until } from '../pick';
 import type { Puzzle, Verdict } from '../rounds';
 
-export const BALANCE_SKILLS = ['bonds', 'sums', 'add-sub', 'times', 'equations', 'expressions'] as const;
-export type BalanceSkill = (typeof BALANCE_SKILLS)[number];
+export const BALANCE_LEVELS = {
+  bonds: [1, 1, 2, 3],
+  sums: [1, 2, 2],
+  'add-sub': [4, 4, 5],
+  times: [4, 5, 5],
+  units: [4, 6],
+  equations: [7, 9, 9],
+  expressions: [7, 7, 8],
+  powers: [6, 8, 9, 10],
+} satisfies GameLevels;
+export type BalanceSkill = keyof typeof BALANCE_LEVELS;
 export const MOST_WEIGHTS = 9;
 
 export interface Weight {
@@ -44,9 +55,10 @@ export function fewest(amount: number, shelf: readonly number[]): number[] {
 }
 
 function bonds(level: Level, rng: Rng): Plan {
-  const all = level === 1 ? 5 : level === 2 ? 10 : 20;
-  const have = level === 3 ? int(rng, 6, 18) : int(rng, 1, all - 1);
-  return { kind: 'add', left: side(all), right: side(have), shelf: level === 3 ? [1, 2, 5, 10] : [1, 2, 5].filter((n) => n < all), answer: all - have, order: `The left side weighs ${all}. The right side weighs ${have}. ${SAME}`, hint: `Start at ${have} and count on to ${all}.`, steps: [`${have} + ${all - have} = ${all}`, `Add ${all - have} to the right side.`] };
+  const all = [5, 10, 20, 100][level - 1]!;
+  const have = level === 4 ? until(() => int(rng, 12, 88), (n) => n % 10 !== 0) : level === 3 ? int(rng, 6, 18) : int(rng, 1, all - 1);
+  const shelf = level === 4 ? [1, 2, 5, 10, 20, 50] : level === 3 ? [1, 2, 5, 10] : [1, 2, 5].filter((n) => n < all);
+  return { kind: 'add', left: side(all), right: side(have), shelf, answer: all - have, order: `The left side weighs ${all}. The right side weighs ${have}. ${SAME}`, hint: `Start at ${have} and count on to ${all}.`, steps: [`${have} + ${all - have} = ${all}`, `Add ${all - have} to the right side.`] };
 }
 
 function sums(level: Level, rng: Rng): Plan {
@@ -123,7 +135,52 @@ function expressions(level: Level, rng: Rng): Plan {
   return { kind: 'add', left: { boxes: 0, weights: [block(made.value, made.name)] }, right: side(), shelf, answer: made.value, order: `n = ${n}. ${SAME}`, hint: level === 3 ? `n² means ${n} × ${n}.` : level === 2 ? 'Do the brackets first, then multiply.' : `${a}n means ${a} × n.`, steps: [...made.steps, `Add ${made.value} to the right side.`] };
 }
 
-const MAKERS: Record<BalanceSkill, (level: Level, rng: Rng) => Plan> = { bonds, sums, 'add-sub': addSub, times, equations, expressions };
+function units(level: Level, rng: Rng): Plan {
+  const shelf = level === 1 ? [100, 200, 500, 1000] : [10, 50, 100, 500];
+  const [grams, have] = until(
+    () => (level === 1 ? [int(rng, 11, 48) * 100, int(rng, 3, 30) * 100] : [int(rng, 111, 289) * 10, int(rng, 30, 200) * 10]) as [number, number],
+    ([g, h]) => g % 1000 !== 0 && (level === 1 || g % 100 !== 0) && g - h > 100 && fewest(g - h, shelf).length <= MOST_WEIGHTS - 1,
+  );
+  const [kilos, rest] = [Math.floor(grams / 1000), grams % 1000];
+  const name = level === 1 ? `${kilos} kg ${rest} g` : `${grams / 1000} kg`;
+  const need = grams - have;
+  return {
+    kind: 'add', left: { boxes: 0, weights: [block(grams, name)] }, right: { boxes: 0, weights: [block(have, `${have} g`)] }, shelf, answer: need,
+    order: `The weights you add are in grams. ${SAME}`, hint: '1 kg is 1000 g. Change the left side into grams first.',
+    steps: [level === 1 ? `Left side: ${kilos * 1000} g + ${rest} g = ${grams} g` : `Left side: ${grams / 1000} × 1000 = ${grams} g`, `${grams} - ${have} = ${need}, so add ${need} g.`],
+  };
+}
+
+function powers(level: Level, rng: Rng): Plan {
+  const shelf = [1, 5, 10, 50];
+  const power = (n: number, p: number): Weight => block(n ** p, `${n}${sup(p)}`);
+  const made = (n: number, p: number): string => (p < 2 ? `${n}${sup(p)} = ${n ** p}` : `${n}${sup(p)} = ${Array.from({ length: p }, () => n).join(' × ')} = ${n ** p}`);
+  const plan = (left: Weight, right: Weight | null, hint: string, steps: string[]): Plan | null => {
+    const need = left.size - (right?.size ?? 0);
+    if (need < 1 || fewest(need, shelf).length > MOST_WEIGHTS - 1) return null;
+    return { kind: 'add', left: { boxes: 0, weights: [left] }, right: { boxes: 0, weights: right ? [right] : [] }, shelf, answer: need, order: SAME, hint, steps: [...steps, right ? `${left.size} - ${right.size} = ${need}, so add ${need}.` : `Add ${need} to the right side.`] };
+  };
+  const SMALL = 'The little number says how many of them to multiply together.';
+  return until(() => {
+    if (level === 1) {
+      const n = int(rng, 4, 12);
+      return plan(power(n, 2), null, SMALL, [made(n, 2)]);
+    }
+    if (level === 2) {
+      const [n, k] = [int(rng, 5, 12), int(rng, 2, 4)];
+      return plan(power(n, 2), power(k, 3), SMALL, [`Left side: ${made(n, 2)}`, `Right side: ${made(k, 3)}`]);
+    }
+    if (level === 3) {
+      const [n, p] = pick(rng, [[2, 5], [2, 6], [2, 7], [3, 4]] as const);
+      const m = int(rng, 5, 12);
+      return plan(power(n, p), power(m, 0), 'Anything to the power of 0 is 1.', [`Left side: ${made(n, p)}`, `Right side: ${made(m, 0)}`]);
+    }
+    const [n, p, q] = pick(rng, [[2, 2, 3], [2, 3, 3], [2, 2, 4], [2, 1, 4], [3, 2, 2], [3, 1, 3], [2, 3, 4]] as const);
+    return plan(block(n ** (p + q), `${n}${sup(p)} × ${n}${sup(q)}`), power(n, p), 'To multiply powers of the same number, add the little numbers.', [`Left side: ${n}${sup(p)} × ${n}${sup(q)} = ${n}${sup(p + q)} = ${n ** (p + q)}`, `Right side: ${made(n, p)}`]);
+  }, (p) => p !== null)!;
+}
+
+const MAKERS: Record<BalanceSkill, (level: Level, rng: Rng) => Plan> = { bonds, sums, 'add-sub': addSub, times, units, equations, expressions, powers };
 
 export const makeLoad = (skill: BalanceSkill, level: Level, rng: Rng): Load => ({ skill, level, shelf: [], most: 0, ...MAKERS[skill](level, rng) });
 

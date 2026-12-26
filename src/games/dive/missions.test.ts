@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../../engine/math';
-import type { Level } from '../../maths/types';
-import { DEPTH_SKILLS, judge, makeMission, markFor } from './missions';
+import { skillsIn } from '../levels';
+import { DEPTH_LEVELS, judge, makeMission, markFor } from './missions';
 
-const cases = DEPTH_SKILLS.flatMap((skill) => ([1, 2, 3] as Level[]).map((level) => [skill, level] as const));
+const cases = skillsIn(DEPTH_LEVELS).flatMap((skill) => DEPTH_LEVELS[skill].map((_, i) => [skill, i + 1] as const));
 
 describe.each(cases)('%s dives at level %i', (skill, level) => {
   const missions = Array.from({ length: 300 }, (_, i) => makeMission(skill, level, makeRng(i * 31 + 7)));
@@ -33,17 +33,17 @@ describe.each(cases)('%s dives at level %i', (skill, level) => {
       expect(judge(m, m.target).correct).toBe(true);
       const miss = m.target - m.tolerance * 2.5;
       expect(judge(m, miss).correct).toBe(false);
-      expect(judge(m, miss).message).toMatch(m.positive ? /^This is \d+\. / : /^This is .* m\. /);
+      expect(judge(m, miss).message).toMatch(m.positive ? /^This is (about )?\d+(\.\d+)?\. / : /^This is .* m\. /);
     }
   });
 
-  it('keeps minus signs away from little ones', () => {
+  it('keeps minus signs away until negative numbers are taught', () => {
     for (const m of missions.filter((x) => x.positive)) {
-      for (const label of m.labels) expect(markFor(m, label)).toMatch(/^\d+$/);
+      for (const label of m.labels) expect(markFor(m, label)).toMatch(/^\d+(\.\d+)?$/);
       expect(m.order).not.toMatch(/-/);
-      expect(Number(m.steps.at(-1)!.match(/\d+/)![0])).toBe(-m.target);
+      if (skill !== 'estimate') expect(m.steps.at(-1)).toMatch(new RegExp(`(^| )${markFor(m, m.target).replace('.', '\\.')}\\.?$`));
     }
-    expect(missions.every((m) => Boolean(m.positive) === ['count', 'sums', 'skip', 'two-digit'].includes(skill))).toBe(true);
+    expect(missions.every((m) => Boolean(m.positive) === !['negatives', 'percent', 'speed'].includes(skill))).toBe(true);
   });
 
   it('writes clean numbers', () => {

@@ -9,7 +9,7 @@ import { sound } from '../../engine/sound';
 import { disposeScene } from '../../engine/stage';
 import { erase, writing } from '../../engine/writing';
 import { PASTELS, Workshop, type Kit } from '../workshop';
-import { BALANCE_SKILLS, judgeLoad, makeLoad, MOST_WEIGHTS, type Load, type Side } from './loads';
+import { BALANCE_LEVELS, judgeLoad, makeLoad, MOST_WEIGHTS, type Load, type Side } from './loads';
 
 export const LOADS = 5;
 const ROW = 0.42;
@@ -68,7 +68,7 @@ export class Balance extends Workshop<Load> {
   private loose = false;
 
   constructor(kit: Kit) {
-    super(kit, { rounds: LOADS, skills: BALANCE_SKILLS, make: makeLoad, reach: 8, pause: 2.4 });
+    super(kit, { rounds: LOADS, levels: BALANCE_LEVELS, make: makeLoad, reach: 8, pause: 2.4 });
     const temple = makeTemple(6.6, 3.4, 4.3);
     this.scales.object.position.set(0, FLOOR, 0.1);
     const stone = paint(0xf4d49a);

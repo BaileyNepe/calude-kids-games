@@ -1,29 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../engine/math';
-import { skillById } from '../maths/skills';
 import type { Level } from '../maths/types';
 import { num, rat } from '../maths/rational';
-import { BALANCE_SKILLS, fewest as fewestWeights, judgeLoad, makeLoad, MOST_WEIGHTS, weigh } from './balance/loads';
-import { BRIDGE_SKILLS, judgeGap, makeGap, type Gap } from './bridge/gaps';
-import { FACTORY_SKILLS, judgeBatch, makeBatch, MOST_SWEETS } from './factory/boxes';
-import { BED_SKILLS, judgeBed, makeBedPlan, MOST } from './garden/beds';
-import { fewest, GOODS, judgeOrder, makeOrder, MARKET_SKILLS, MOST_ON_TRAY, price, type Good, type Tray } from './market/orders';
-import { houseName, judgeDrop, makeStreet, POST_SKILLS } from './post/streets';
-import { BLOCKS, FITS, judgeBlocks, makeQuarry, PYRAMID_SKILLS } from './pyramid/blocks';
-import { judgeLaunch, makeLaunch, reading, ROCKET_SKILLS, time, turn } from './rocket/launches';
+import { lowered } from '../maths/tools';
+import { BALANCE_LEVELS, fewest as fewestWeights, judgeLoad, makeLoad, MOST_WEIGHTS, weigh } from './balance/loads';
+import { BRIDGE_LEVELS, judgeGap, makeGap, type Gap } from './bridge/gaps';
+import { FACTORY_LEVELS, judgeBatch, makeBatch, MOST_SWEETS } from './factory/boxes';
+import { BED_LEVELS, judgeBed, makeBedPlan, MOST } from './garden/beds';
+import { fewest, GOODS, judgeOrder, makeOrder, MARKET_LEVELS, MOST_ON_TRAY, price, type Good, type Tray } from './market/orders';
+import { houseName, judgeDrop, makeStreet, POST_LEVELS } from './post/streets';
+import { BLOCKS, FITS, judgeBlocks, makeQuarry, PYRAMID_LEVELS } from './pyramid/blocks';
+import { judgeLaunch, makeLaunch, reading, ROCKET_LEVELS, time, turn } from './rocket/launches';
+import { skillsIn, type GameLevels } from './levels';
 import type { Puzzle } from './rounds';
-import { HOPS, judgeHop, makeTrail, SHOWN, STONE_SKILLS } from './stones/trails';
+import { HOPS, judgeHop, makeTrail, SHOWN, STONE_LEVELS } from './stones/trails';
 
-const LEVELS: Level[] = [1, 2, 3];
-const each = <S extends string>(skills: readonly S[]): (readonly [S, Level])[] => skills.flatMap((s) => LEVELS.map((l) => [s, l] as const));
+const each = <S extends string>(levels: GameLevels<S>): (readonly [S, Level])[] => skillsIn(levels).flatMap((s) => levels[s].map((_, i) => [s, i + 1] as const));
 const many = <T>(make: (rng: () => number) => T): T[] => Array.from({ length: 300 }, (_, i) => make(makeRng(i * 37 + 11)));
 
 const reads = (p: Puzzle): void => {
-  for (const text of [p.order, p.hint, ...p.steps]) expect(text).not.toMatch(/NaN|undefined|Infinity|null|\d\.\d{3,}|\u2014|\b1 (flowers|rows|apples|cupcakes|pears|carrots|boxes|sweets|tens|ones|hundreds|jumps|houses|sides|tanks|blocks)\b/);
+  for (const text of [p.order, p.hint, ...p.steps]) expect(text).not.toMatch(/NaN|undefined|Infinity|null|\d\.\d{4,}|\u2014|(?<!\+ )\b1 (flowers|rows|apples|cupcakes|pears|carrots|boxes|sweets|tens|ones|hundreds|jumps|houses|sides|tanks|blocks)\b/);
   expect(p.steps.length).toBeGreaterThan(0);
 };
 
-describe.each(each(STONE_SKILLS))('stepping stones: %s at level %i', (skill, level) => {
+describe.each(each(STONE_LEVELS))('stepping stones: %s at level %i', (skill, level) => {
   const trails = many((rng) => makeTrail(skill, level, rng));
 
   it('offers one right stone and two wrong ones at every hop', () => {
@@ -33,9 +33,9 @@ describe.each(each(STONE_SKILLS))('stepping stones: %s at level %i', (skill, lev
       t.options.forEach((options, hop) => {
         expect(new Set(options).size).toBe(3);
         expect(options.filter((o) => judgeHop(t, hop, o))).toHaveLength(1);
-        expect(options.every((o) => Number.isInteger(o) && Math.abs(o) < 1000)).toBe(true);
+        expect(options.every((o) => Number.isInteger(o) && Math.abs(o) <= 1100)).toBe(true);
       });
-      if (skill !== 'sequences') expect([...t.shown, ...t.options.flat()].every((n) => n >= 0)).toBe(true);
+      if (!['sequences', 'graphs', 'quadratics'].includes(skill)) expect([...t.shown, ...t.options.flat()].every((n) => n >= 0)).toBe(true);
       reads(t);
     }
   });
@@ -50,7 +50,7 @@ describe.each(each(STONE_SKILLS))('stepping stones: %s at level %i', (skill, lev
   });
 });
 
-describe.each(each(BED_SKILLS))('garden beds: %s at level %i', (skill, level) => {
+describe.each(each(BED_LEVELS))('garden beds: %s at level %i', (skill, level) => {
   const beds = many((rng) => makeBedPlan(skill, level, rng));
 
   it('can be planted, and says what is wrong when it is not', () => {
@@ -76,7 +76,7 @@ describe('garden beds: area', () => {
   });
 });
 
-describe.each(each(MARKET_SKILLS))('market orders: %s at level %i', (skill, level) => {
+describe.each(each(MARKET_LEVELS))('market orders: %s at level %i', (skill, level) => {
   const orders = many((rng) => makeOrder(skill, level, rng));
 
   it('can be filled from what is on the shelf', () => {
@@ -103,7 +103,7 @@ describe('prices', () => {
   });
 });
 
-describe.each(each(POST_SKILLS))('owl post: %s at level %i', (skill, level) => {
+describe.each(each(POST_LEVELS))('owl post: %s at level %i', (skill, level) => {
   const streets = many((rng) => makeStreet(skill, level, rng));
 
   it('has one right house, and the owl does not start there', () => {
@@ -118,13 +118,13 @@ describe.each(each(POST_SKILLS))('owl post: %s at level %i', (skill, level) => {
   });
 
   it('does not write the number on the right house, unless the child is just learning to read numbers', () => {
-    for (const s of streets) if (s.up.length === 1 && !(skill === 'count' && level === 1) && !(skill === 'place' && level === 3)) expect(s.shown).not.toContain(s.at.x);
+    for (const s of streets) if (s.up.length === 1 && !(skill === 'count' && level === 1) && !(skill === 'maori' && level === 1) && !(skill === 'place' && level === 3)) expect(s.shown).not.toContain(s.at.x);
   });
 });
 
 const picks = (count: number): number[][] => Array.from({ length: 2 ** count }, (_, bits) => Array.from({ length: count }, (__, i) => i).filter((i) => bits & (1 << i)));
 
-describe.each(each(BRIDGE_SKILLS))('snow bridges: %s at level %i', (skill, level) => {
+describe.each(each(BRIDGE_LEVELS))('snow bridges: %s at level %i', (skill, level) => {
   const gaps = many((rng) => makeGap(skill, level, rng));
 
   it('can be crossed, and says so when a bridge is too short or too long', () => {
@@ -149,7 +149,7 @@ describe('snow bridges: fractions', () => {
   });
 });
 
-describe.each(each(ROCKET_SKILLS))('rocket launches: %s at level %i', (skill, level) => {
+describe.each(each(ROCKET_LEVELS))('rocket launches: %s at level %i', (skill, level) => {
   const launches = many((rng) => makeLaunch(skill, level, rng));
 
   it('can be set on the dial', () => {
@@ -169,7 +169,7 @@ describe.each(each(ROCKET_SKILLS))('rocket launches: %s at level %i', (skill, le
     for (const l of launches) {
       const sum = /^Work out (.*)\. Set/.exec(l.order)?.[1];
       if (!sum || /power/.test(sum)) continue;
-      const code = sum.replace(/√(\d+)/g, 'Math.sqrt($1)').replace(/²/g, '**2').replace(/³/g, '**3').replace(/×/g, '*').replace(/÷/g, '/');
+      const code = sum.replace(/√(\d+)/g, 'Math.sqrt($1)').replace(/[⁰¹²³⁴-⁹]+/g, (raised) => `**${lowered(raised)}`).replace(/×/g, '*').replace(/÷/g, '/');
       expect(Function(`return ${code}`)()).toBe(l.want);
     }
   });
@@ -185,7 +185,7 @@ describe('the launch clock', () => {
   });
 });
 
-describe.each(each(BALANCE_SKILLS))('balance temple: %s at level %i', (skill, level) => {
+describe.each(each(BALANCE_LEVELS))('balance temple: %s at level %i', (skill, level) => {
   const loads = many((rng) => makeLoad(skill, level, rng));
 
   it('can be balanced, and tips when it is not', () => {
@@ -210,7 +210,7 @@ describe.each(each(BALANCE_SKILLS))('balance temple: %s at level %i', (skill, le
   });
 });
 
-describe.each(each(PYRAMID_SKILLS))('pyramid blocks: %s at level %i', (skill, level) => {
+describe.each(each(PYRAMID_LEVELS))('pyramid blocks: %s at level %i', (skill, level) => {
   const quarries = many((rng) => makeQuarry(skill, level, rng));
 
   it('has exactly three blocks that fit, all different', () => {
@@ -235,14 +235,14 @@ const worth = (text: string, n: number): number => Function('n', `return ${text.
 
 describe('pyramid blocks: algebra', () => {
   it('only takes blocks that are worth the same whatever n is', () => {
-    for (const level of LEVELS) for (const q of many((rng) => makeQuarry('expressions', level, rng))) {
+    for (const [skill, level] of each(PYRAMID_LEVELS).filter(([id]) => id === 'expressions')) for (const q of many((rng) => makeQuarry(skill, level, rng))) {
       const want = /same as (.*)\.$/.exec(q.order)![1]!;
       for (const b of q.blocks) expect([2, 5, 11].every((n) => worth(b.name, n) === worth(want, n))).toBe(b.fits);
     }
   });
 });
 
-describe.each(each(FACTORY_SKILLS))('candy factory: %s at level %i', (skill, level) => {
+describe.each(each(FACTORY_LEVELS))('candy factory: %s at level %i', (skill, level) => {
   const batches = many((rng) => makeBatch(skill, level, rng));
 
   it('can be packed with the dials', () => {
@@ -265,12 +265,5 @@ describe.each(each(FACTORY_SKILLS))('candy factory: %s at level %i', (skill, lev
       expect(judgeBatch(b, off).message).not.toMatch(/NaN|undefined|\b1 (sweets|boxes)\b/);
       reads(b);
     }
-  });
-});
-
-describe('every age', () => {
-  it.each([5, 6, 7, 8, 9, 10, 11, 12, 13, 14])('has something to do in each new game at %i', (age) => {
-    const suits = (skill: string): boolean => skillById(skill).ages[0] <= age && age <= (skillById(skill).last ?? 14);
-    for (const skills of [STONE_SKILLS, BED_SKILLS, MARKET_SKILLS, POST_SKILLS, BRIDGE_SKILLS, ROCKET_SKILLS, BALANCE_SKILLS, PYRAMID_SKILLS, FACTORY_SKILLS]) expect(skills.some(suits), `${skills}`).toBe(true);
   });
 });

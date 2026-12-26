@@ -31,6 +31,12 @@ export function decimal(a: Rat): string {
   return num(a).toFixed(Math.max(twos, fives));
 }
 
+export function write(a: Rat | number): string {
+  const [whole, rest] = (typeof a === 'number' ? decimal(rat(a)) : decimal(a)).split('.');
+  const spaced = whole!.replace('-', '').length > 4 ? whole!.replace(/\B(?=(\d{3})+$)/g, ',') : whole!;
+  return rest ? `${spaced}.${rest}` : spaced;
+}
+
 export const fraction = (a: Rat): string => (a.d === 1 ? `${a.n}` : `${a.n}/${a.d}`);
 
 export function parse(raw: string): Rat | null {
@@ -39,7 +45,7 @@ export function parse(raw: string): Rat | null {
     .replace(/[−–]/g, '-')
     .replace(/^[a-z]\s*=\s*/i, '')
     .replace(/[$£€°%,]/g, '')
-    .replace(/(?<=\d)\s*(?:m²|m|c)$/, '')
+    .replace(/(?<=\d)\s*[a-z]+(?:\/[a-z]+)?[²³]?$/i, '')
     .trim();
   const mixed = /^(-?)(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(text);
   if (mixed) {

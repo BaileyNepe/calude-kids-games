@@ -1,6 +1,7 @@
-import { add, compare, decimal, fraction, num, parse, rat, same, sub, type Rat } from './rational';
-import { skillById } from './skills';
+import { add, compare, decimal, fraction, num, parse, rat, same, sub, write, type Rat } from './rational';
+import { levelOf } from './skills';
 import { PLAIN_STORY, type Story } from './story';
+import { shuffled } from './tools';
 import type { Choice, Level, Question, Reply, Verdict } from './types';
 
 export const NOT_YET = 'That is not it yet.';
@@ -8,14 +9,17 @@ export const NOT_YET = 'That is not it yet.';
 type NumberQuestion = Extract<Question, { kind: 'number' }>;
 
 export function makeQuestion(skill: string, level: Level, rng: () => number = Math.random, story: Story = PLAIN_STORY): Question {
-  return { ...skillById(skill).make(level, rng, story), skill, level };
+  return { ...levelOf(skill, level).make(rng, story), skill, level };
 }
 
+const CLOSE_UNITS = ['%', '°', '°C', 'c'];
+export const isTight = (unit: string): boolean => CLOSE_UNITS.includes(unit);
+
 export function show(q: NumberQuestion, value: Rat): string {
-  const text = q.format === 'fraction' ? fraction(value) : decimal(value);
+  const text = q.format === 'fraction' ? fraction(value) : write(value);
   if (!q.unit) return text;
   if (q.unit === '$') return `$${value.d === 1 ? text : num(value).toFixed(2)}`;
-  return q.unit.startsWith('m') ? `${text} ${q.unit}` : `${text}${q.unit}`;
+  return isTight(q.unit) ? `${text}${q.unit}` : `${text} ${q.unit}`;
 }
 
 function neighbours(q: NumberQuestion): Rat[] {
@@ -24,24 +28,24 @@ function neighbours(q: NumberQuestion): Rat[] {
     const { n, d } = answer;
     return [rat(n + 1, d), rat(n - 1, d), rat(n, d + 1), ...(d > 2 ? [rat(n, d - 1)] : []), rat(n + 2, d), rat(n - 2, d), rat(n, d + 2), rat(n * 2, d), rat(n, d * 2)];
   }
-  const unit = rat(1, answer.d);
-  const size = Math.abs(num(answer) / num(unit));
+  const zeros = /0+$/.exec(`${answer.n}`)?.[0].length ?? 0;
+  if (answer.d === 1 && zeros && Math.abs(answer.n) >= 1000) return [1, 2, 10, 5, 3].flatMap((j) => [rat(answer.n + j * 10 ** zeros), rat(answer.n - j * 10 ** zeros)]);
+  const size = Math.abs(answer.n);
   const jumps = size >= 200 ? [10, 100, 20, 1, 110, 200] : size >= 30 ? [10, 1, 2, 20, 11, 9] : [1, 2, 3, 4, 5, 6];
   return jumps.flatMap((j) => [add(answer, rat(j, answer.d)), sub(answer, rat(j, answer.d))]);
 }
 
 export function choices(q: Question, count = 4, rng: () => number = Math.random): Choice[] {
   if (q.kind === 'text') {
-    return shuffle([{ label: q.answer, correct: true, why: '' }, ...q.wrong.map((w) => ({ ...w, correct: false }))], rng);
+    return shuffled(rng, [{ label: q.answer, correct: true, why: '' }, ...q.wrong.map((w) => ({ ...w, correct: false }))]);
   }
   if (q.kind !== 'number') throw new Error(`A ${q.kind} question has no choices`);
 
   const floor = q.signed ? -Infinity : 0;
   const pool: { value: Rat; why: string }[] = [];
   const offer = (value: Rat, why: string): void => {
-    const tidy = q.format === 'fraction' || Number.isInteger(Number(decimal(value)) * 1000);
-    const exact = q.format === 'fraction' || isDecimal(value);
-    if (!tidy || !exact || num(value) < floor || (value.n === 0 && !q.signed)) return;
+    const tidy = q.format === 'fraction' || 1000 % value.d === 0;
+    if (!tidy || num(value) < floor || (value.n === 0 && !q.signed)) return;
     if (same(value, q.answer) || pool.some((p) => same(p.value, value))) return;
     pool.push({ value, why });
   };
@@ -62,23 +66,7 @@ export function choices(q: Question, count = 4, rng: () => number = Math.random)
     const swap = chosen.findIndex((c) => compare(c.value, q.answer) < 0 === side);
     if (swap >= 0) chosen[swap] = pool[0]!;
   }
-  return shuffle([{ label: show(q, q.answer), correct: true, why: '' }, ...chosen.map((c) => ({ label: show(q, c.value), correct: false, why: c.why }))], rng);
-}
-
-function isDecimal(value: Rat): boolean {
-  let d = value.d;
-  while (d % 2 === 0) d /= 2;
-  while (d % 5 === 0) d /= 5;
-  return d === 1;
-}
-
-function shuffle<T>(items: T[], rng: () => number): T[] {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [out[i], out[j]] = [out[j]!, out[i]!];
-  }
-  return out;
+  return shuffled(rng, [{ label: show(q, q.answer), correct: true, why: '' }, ...chosen.map((c) => ({ label: show(q, c.value), correct: false, why: c.why }))]);
 }
 
 const yes = (message = 'Correct'): Verdict => ({ correct: true, message });
@@ -113,7 +101,7 @@ export function check(q: Question, reply: Reply): Verdict {
       if (x === q.target[0] && y === q.target[1]) return yes();
       if (x === q.target[1] && y === q.target[0]) return no('The first number is along, the second is up or down.');
       if (Math.abs(x) === Math.abs(q.target[0]) && Math.abs(y) === Math.abs(q.target[1])) return no('Check the minus signs. Negative means left or down.');
-      return no('Count again from the middle.');
+      return no(q.from ? 'Not there. Start again from the first point.' : 'Count again from the middle.');
     }
     case 'mistake':
       if (reply === q.wrongLine) return yes(q.why);

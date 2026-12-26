@@ -1,51 +1,9 @@
 import type { ReactNode } from 'react';
-import type { Picture as Shape, Question, Thing } from '../maths/types';
-
-const INK = '#2b2350';
-const label = (x: number, y: number, text: string, extra: Record<string, unknown> = {}): ReactNode => (
-  <text key={`${x},${y},${text}`} x={x} y={y} textAnchor="middle" fontSize="15" fontWeight="700" fill={INK} {...extra}>
-    {text.replace(/^-/, '−')}
-  </text>
-);
-
-function Angles({ shape, labels }: Extract<Shape, { type: 'angles' }>): ReactNode {
-  if (shape === 'triangle') {
-    const apex = labels.length === 3 && labels[1] === '?';
-    const [a, b] = apex ? [labels[0]!, labels[1]!] : [labels[2]!, labels[0]!];
-    const right = apex ? labels[2]! : labels[1]!;
-    return (
-      <svg viewBox="0 0 260 150" role="img" aria-label={`A triangle with angles ${labels.join(', ')}`}>
-        <path d={apex ? 'M130 14L46 136h168z' : 'M108 14L30 136h200z'} fill="#d9f6f3" stroke="#18a9a2" strokeWidth="4" strokeLinejoin="round" />
-        {label(apex ? 130 : 110, 54, a)}
-        {label(apex ? 78 : 66, 128, b)}
-        {label(apex ? 182 : 186, 128, right)}
-      </svg>
-    );
-  }
-  if (shape === 'parallel') {
-    return (
-      <svg viewBox="0 0 260 150" role="img" aria-label={`Parallel lines with angles ${labels.join(' and ')}`}>
-        <path d="M20 45h220M20 110h220M80 145L175 8" stroke="#18a9a2" strokeWidth="4" strokeLinecap="round" fill="none" />
-        {label(178, 38, labels[0]!)}
-        {label(90, 104, labels[1]!)}
-      </svg>
-    );
-  }
-  const size = Number.parseFloat(labels[0]!);
-  const turn = (size * Math.PI) / 180;
-  const [x, y] = [130 + Math.cos(turn) * 100, 118 - Math.sin(turn) * 100];
-  const mid = turn / 2;
-  const other = (turn + Math.PI) / 2;
-  return (
-    <svg viewBox="0 0 260 140" role="img" aria-label={`Two angles on a straight line: ${labels.join(' and ')}`}>
-      <path d={`M130 118L172 118A42 42 0 0 0 ${130 + Math.cos(turn) * 42} ${118 - Math.sin(turn) * 42}z`} fill="#ffe07a" />
-      <path d={`M130 118L${130 + Math.cos(turn) * 34} ${118 - Math.sin(turn) * 34}A34 34 0 0 0 96 118z`} fill="#d9c7fb" />
-      <path d={`M14 118h232M130 118L${x} ${y}`} stroke="#18a9a2" strokeWidth="4" strokeLinecap="round" fill="none" />
-      {label(130 + Math.cos(mid) * 66, 122 - Math.sin(mid) * 58, labels[0]!)}
-      {label(130 + Math.cos(other) * 60, 122 - Math.sin(other) * 52, labels[1]!)}
-    </svg>
-  );
-}
+import type { Picture as Shape, Question, Spot } from '../maths/types';
+import { Chart, Spinner, Table } from './pictures/charts';
+import { INK, label, ThingArt } from './pictures/ink';
+import { Arrow, Map, Mirror, Moved, Ribbons, Row, Ruler } from './pictures/places';
+import { Angle, Angles, Box, Circle, Parallel, Similar, Slanted, SolidShape } from './pictures/shapes';
 
 function Bar({ parts, shaded, label: text }: Extract<Shape, { type: 'bar' }>): ReactNode {
   const wide = 280 / parts;
@@ -79,7 +37,16 @@ function Line({ min, max, marks }: Extract<Shape, { type: 'line' }>): ReactNode 
   );
 }
 
-export function Grid({ size, points, line, onPick, picked }: { size: number; points: [number, number][]; line?: { m: number; c: number }; onPick?: (at: [number, number]) => void; picked?: [number, number] | null }): ReactNode {
+interface GridProps {
+  size: number;
+  points: readonly Spot[];
+  line?: { m: number; c: number };
+  from?: Spot;
+  onPick?: (at: Spot) => void;
+  picked?: Spot | null;
+}
+
+export function Grid({ size, points, line, from, onPick, picked }: GridProps): ReactNode {
   const cell = 140 / size;
   const x = (v: number): number => 160 + v * cell;
   const y = (v: number): number => 160 - v * cell;
@@ -102,7 +69,8 @@ export function Grid({ size, points, line, onPick, picked }: { size: number; poi
       <rect x="20" y="20" width="280" height="280" fill="#fff" rx="4" />
       {steps.map((s) => <path key={s} d={`M${x(s)} 20V300M20 ${y(s)}H300`} stroke={s === 0 ? INK : '#c9dcf0'} strokeWidth={s === 0 ? 3 : 1.5} />)}
       {steps.filter((s) => s !== 0 && s % 2 === 0).map((s) => <g key={s}>{label(x(s), y(0) + 17, `${s}`, { fontSize: 12 })}{label(x(0) - 13, y(s) + 4, `${s}`, { fontSize: 12 })}</g>)}
-      {line && <path d={`M${x(-size)} ${y(line.m * -size + line.c)}L${x(size)} ${y(line.m * size + line.c)}`} stroke="#18b8b0" strokeWidth="4" />}
+      {line && <svg x="20" y="20" width="280" height="280" viewBox="20 20 280 280"><path d={`M${x(-size)} ${y(line.m * -size + line.c)}L${x(size)} ${y(line.m * size + line.c)}`} stroke="#18b8b0" strokeWidth="4" /></svg>}
+      {from && <circle cx={x(from[0])} cy={y(from[1])} r={9} fill="#7dbdff" stroke={INK} strokeWidth="3" />}
       {shown.map(([px, py]) => <circle key={`${px},${py}`} cx={x(px)} cy={y(py)} r={9} fill="#ff6f7d" stroke={INK} strokeWidth="3" />)}
     </svg>
   );
@@ -134,23 +102,6 @@ function Ratio({ parts, each }: Extract<Shape, { type: 'ratio' }>): ReactNode {
   );
 }
 
-const THING: Record<Thing, ReactNode> = {
-  shell: <><path d="M20 35C8 33 3 22 6 14 9 6 15 4 20 4s11 2 14 10c3 8-2 19-14 21z" fill="#ffb3cd" /><path d="M20 34V6M20 34L11 8M20 34L29 8M15 35h10" fill="none" /></>,
-  star: <path d="M20 3.5l5 10.6 11.6 1.5-8.5 8 2.1 11.5L20 29.5 9.8 35.1l2.1-11.5-8.5-8L15 14.1z" fill="#ffd23e" />,
-  fish: <><path d="M27 20l9-8v16z" fill="#ff9b52" /><path d="M3 20c5-10 18-12 26 0-8 12-21 10-26 0z" fill="#ffb648" /><circle cx="11" cy="18" r="1.6" fill={INK} /></>,
-  apple: <><path d="M20 11c-3-4-15-4-15 8 0 9 6 17 11 17 2 0 3-1 4-1s2 1 4 1c5 0 11-8 11-17 0-12-12-12-15-8z" fill="#ff6f7d" /><path d="M20 11c0-4 1-6 4-8" fill="none" /><path d="M23 7c2-4 6-4 9-3-1 4-5 5-9 3z" fill="#7bd389" /></>,
-  flower: <>{[0, 72, 144, 216, 288].map((turn) => <ellipse key={turn} cx="20" cy="10" rx="6.5" ry="8" fill="#b99cf5" transform={`rotate(${turn} 20 20)`} />)}<circle cx="20" cy="20" r="5.5" fill="#ffd23e" /></>,
-  acorn: <><path d="M9 17c0 11 6 17 11 20 5-3 11-9 11-20z" fill="#e3a15a" /><path d="M6 17c0-7 6-10 14-10s14 3 14 10c-8 2-20 2-28 0z" fill="#a8713f" /><path d="M20 7c0-2 1-3 2-4" fill="none" /></>,
-  snowflake: <g stroke="#5fb4ee" strokeWidth="3.4" fill="none">{[0, 60, 120].map((turn) => <path key={turn} d="M20 4v32M14 8l6 6 6-6M14 32l6-6 6 6" transform={`rotate(${turn} 20 20)`} />)}</g>,
-  planet: <><circle cx="20" cy="20" r="11.5" fill="#ff9b7a" /><path d="M12 15h13M10 22h16" stroke="#ffd0b8" fill="none" /><path d="M9.5 17C2 21 1 26 5 27c6 1.5 21-4 29-11 4-4 1-6-4-4.5" fill="none" stroke="#8f7fe8" strokeWidth="3.4" /></>,
-  moon: <path d="M26 4C14 5 7 12 7 21s8 15 17 15c4 0 8-2 10-5-9 1-16-5-16-13 0-6 3-11 8-14z" fill="#ffe27a" />,
-  banana: <path d="M9 5c1 14 9 23 25 23 2 0 3 3 1 4C20 39 4 27 5 7c0-3 4-4 4-2z" fill="#ffd93b" />,
-  cactus: <><path d="M15 36V9c0-7 10-7 10 0v27z" fill="#5fc77a" /><path d="M15 26h-3c-5 0-6-3-6-7v-3c0-3 5-3 5 0v4h4zM25 22h3v-5c0-3 5-3 5 0v4c0 4-2 7-6 7h-2z" fill="#5fc77a" /><circle cx="20" cy="4.5" r="3" fill="#ff7fb0" /></>,
-  sweet: <><path d="M12 20L3 12v16zM28 20l9-8v16z" fill="#ffd1e6" /><circle cx="20" cy="20" r="9.5" fill="#ff7fbf" /><path d="M15 14c4 2 6 6 6 13" stroke="#fff" fill="none" /></>,
-  gem: <><path d="M11 7h18l8 10-17 19L3 17z" fill="#8fdcff" /><path d="M3 17h34M11 7l4 10 5 19 5-19 4-10" fill="none" /></>,
-  cloud: <path d="M10 31c-9 0-9-12 0-12 0-10 14-13 17-3 11-1 11 15 1 15z" fill="#e4f1ff" />,
-};
-
 function Things({ groups, thing, gone = 0 }: Extract<Shape, { type: 'things' }>): ReactNode {
   const across = groups.length === 1 ? 5 : Math.min(5, Math.max(...groups));
   const rows = Math.ceil(Math.max(...groups) / across);
@@ -164,9 +115,9 @@ function Things({ groups, thing, gone = 0 }: Extract<Shape, { type: 'things' }>)
         <g key={g} transform={`translate(${8 + (g % perLine) * (wide + 12)} ${8 + Math.floor(g / perLine) * (high + 12)})`}>
           <rect width={wide} height={high} rx="16" fill="#fff" stroke="#c9dcf0" strokeWidth="3" />
           {Array.from({ length: count }, (_, i) => (
-            <g key={i} transform={`translate(${10 + (i % across) * 44} ${10 + Math.floor(i / across) * 44})`} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" opacity={i >= count - gone ? 0.45 : 1}>
-              {THING[thing]}
-              {i >= count - gone && <path d="M5 5l30 30M35 5L5 35" stroke="#e8455f" strokeWidth="4.5" fill="none" />}
+            <g key={i} transform={`translate(${10 + (i % across) * 44} ${10 + Math.floor(i / across) * 44})`} opacity={i >= count - gone ? 0.45 : 1}>
+              <ThingArt thing={thing} />
+              {i >= count - gone && <path d="M5 5l30 30M35 5L5 35" stroke="#e8455f" strokeWidth="4.5" strokeLinecap="round" fill="none" />}
             </g>
           ))}
         </g>
@@ -216,12 +167,16 @@ function Figure({ shape }: Extract<Shape, { type: 'shape' }>): ReactNode {
     rectangle: <rect x="10" y="38" width="140" height="68" {...body} />,
     pentagon: <polygon points={corners(5)} {...body} />,
     hexagon: <polygon points={corners(6, Math.PI / 6)} {...body} />,
+    heptagon: <polygon points={corners(7)} {...body} />,
     octagon: <polygon points={corners(8, Math.PI / 8)} {...body} />,
+    nonagon: <polygon points={corners(9)} {...body} />,
+    decagon: <polygon points={corners(10, Math.PI / 10)} {...body} />,
     cube: <><path d="M28 50h72v72H28z" {...body} /><path d="M28 50l28-28h72l-28 28z" {...top} /><path d="M100 50l28-28v72l-28 28z" {...side} /></>,
     cuboid: <><path d="M8 62h106v52H8z" {...body} /><path d="M8 62l32-28h106l-32 28z" {...top} /><path d="M114 62l32-28v52l-32 28z" {...side} /></>,
     sphere: <><circle cx="80" cy="72" r="56" {...body} /><path d="M24 72c0 20 112 20 112 0" fill="none" stroke={INK} strokeWidth="2.5" strokeDasharray="6 6" /><ellipse cx="60" cy="46" rx="15" ry="9" fill="#fff" fillOpacity="0.75" transform="rotate(-32 60 46)" /></>,
     cylinder: <><path d="M36 32v80c0 22 88 22 88 0V32" {...body} /><ellipse cx="80" cy="32" rx="44" ry="16" {...top} /></>,
     cone: <><path d="M80 10L32 112c4 24 92 24 96 0z" {...body} /><path d="M32 112c4-20 92-20 96 0" fill="none" stroke={INK} strokeWidth="2.5" strokeDasharray="6 6" /></>,
+    prism: <><path d="M50 30l66-14 36 68-66 34z" {...side} /><path d="M50 30L12 118h74z" {...body} /></>,
     pyramid: <><path d="M80 12L20 108l72 24z" {...body} /><path d="M80 12l12 120 50-34z" {...side} /></>,
   };
   return <svg viewBox="0 0 160 144" role="img" aria-label="A shape to look at">{drawn[shape]}</svg>;
@@ -295,7 +250,24 @@ export function Picture({ picture }: { picture: Shape }): ReactNode {
     case 'bar': return <Bar {...picture} />;
     case 'cut': return <Bar {...picture} type="bar" />;
     case 'line': return <Line {...picture} />;
+    case 'chart': return <Chart {...picture} />;
+    case 'angle': return <Angle {...picture} />;
     case 'angles': return <Angles {...picture} />;
+    case 'parallel': return <Parallel {...picture} />;
+    case 'slanted': return <Slanted {...picture} />;
+    case 'similar': return <Similar {...picture} />;
+    case 'circle': return <Circle {...picture} />;
+    case 'box': return <Box {...picture} />;
+    case 'solid': return <SolidShape {...picture} />;
+    case 'row': return <Row {...picture} />;
+    case 'ribbons': return <Ribbons {...picture} />;
+    case 'ruler': return <Ruler {...picture} />;
+    case 'map': return <Map {...picture} />;
+    case 'arrow': return <Arrow {...picture} />;
+    case 'mirror': return <Mirror {...picture} />;
+    case 'moved': return <Moved {...picture} />;
+    case 'spinner': return <Spinner {...picture} />;
+    case 'table': return <Table {...picture} />;
     case 'grid': return <Grid {...picture} />;
     case 'right-triangle': return <RightTriangle {...picture} />;
     case 'ratio': return <Ratio {...picture} />;
@@ -309,8 +281,12 @@ export function Picture({ picture }: { picture: Shape }): ReactNode {
   }
 }
 
-const HELPERS: readonly Shape['type'][] = ['bar', 'line', 'grid', 'ratio'];
-const working = (picture: Shape): boolean => picture.type === 'frame' && picture.more !== undefined;
+const BIG: readonly Shape['type'][] = ['chart', 'grid', 'map', 'mirror', 'table'];
+export const isBig = ({ type }: Shape): boolean => BIG.includes(type);
 
-export const showsWithQuestion = ({ picture }: Question): boolean => picture !== undefined && !HELPERS.includes(picture.type) && !working(picture);
-export const showsWithHint = ({ picture }: Question): boolean => picture !== undefined && working(picture);
+const HELPERS: readonly Shape['type'][] = ['bar', 'line', 'ratio'];
+const working = ({ kind, picture }: Question): boolean => (picture?.type === 'grid' && kind !== 'text') || (picture !== undefined && HELPERS.includes(picture.type));
+const onHint = ({ picture }: Question): boolean => picture?.type === 'frame' && picture.more !== undefined;
+
+export const showsWithQuestion = (question: Question): boolean => question.picture !== undefined && !working(question) && !onHint(question);
+export const showsWithHint = (question: Question): boolean => onHint(question);

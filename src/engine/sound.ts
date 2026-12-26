@@ -1,3 +1,5 @@
+import { aloud } from '../maths/aloud';
+
 export type Effect = 'tap' | 'right' | 'wrong' | 'coin' | 'splash' | 'pour' | 'claw' | 'chest' | 'pop' | 'meow' | 'win' | 'step' | 'bubble' | 'launch' | 'thud' | 'hoot';
 
 const SCALE = [0, 2, 4, 7, 9];
@@ -141,9 +143,7 @@ export const sound = new Sound();
 export function say(text: string): void {
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
-  const words = new SpeechSynthesisUtterance(
-    text.replace(/−|-(?=\d)/g, 'minus ').replace(/×/g, ' times ').replace(/÷/g, ' divided by ').replace(/(\d+)\/(\d+)/g, '$1 over $2').replace(/√/g, 'the square root of ').replace(/²/g, ' squared').replace(/³/g, ' cubed'),
-  );
+  const words = new SpeechSynthesisUtterance(aloud(text));
   words.rate = 0.95;
   words.lang = 'en-NZ';
   speechSynthesis.speak(words);

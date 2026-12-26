@@ -105,9 +105,11 @@ function Corners({ shape, known, fill }: { shape: 'triangle' | 'line' | 'square'
   );
 }
 
+const unbroken = (text: string): string => text.replace(/\([^)]*\)/g, (inside) => inside.replace(/ /g, '\u00a0')).replace(/\)\(/g, ')\u200b(');
+
 export function BlockFace({ face, i }: { face: Face; i: number }): ReactNode {
   const fill = FILLS[i % FILLS.length]!;
-  if (face.kind === 'text') return <b><Maths>{face.text}</Maths></b>;
+  if (face.kind === 'text') return <b className={face.text.length > 12 ? 'long' : ''}><Maths>{unbroken(face.text)}</Maths></b>;
   const drawn = ((): ReactNode => {
     switch (face.kind) {
       case 'shape':

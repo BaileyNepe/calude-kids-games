@@ -1,16 +1,15 @@
-import { keepInRange, STAGES } from './learner';
+import { keepInRange, YEARS } from './learner';
 import { makeQuestion } from './questions';
 import { SKILLS } from './skills';
 import { pick, until, type Rng } from './tools';
-import type { Level, Question } from './types';
+import type { Question } from './types';
 
 export const FINDER_LENGTH = 8;
-const NOT_KNOWN = 8;
-const POOR_SIGNS = ['shapes', 'estimate', 'detective'];
-const LEVELS: readonly Level[] = [1, 2, 3];
+const NOT_KNOWN = 4;
+const POOR_SIGNS = ['shapes', 'estimate', 'detective', 'maori', 'units', 'duration', 'turns', 'symmetry', 'charts'];
 
 export interface Tried {
-  age: number;
+  year: number;
   skill: string;
   correct: boolean;
 }
@@ -20,7 +19,7 @@ export interface Finder {
   tried: Tried[];
 }
 
-export const startFinder = (age: number | null): Finder => ({ at: age === null ? NOT_KNOWN : keepInRange(age - 1), tried: [] });
+export const startFinder = (year: number | null): Finder => ({ at: year === null ? NOT_KNOWN : keepInRange(year - 1), tried: [] });
 
 export const finderDone = ({ tried }: Finder): boolean => tried.length >= FINDER_LENGTH;
 
@@ -29,8 +28,8 @@ export function jump(tried: readonly Tried[]): number {
 }
 
 export function finderQuestion({ at, tried }: Finder, rng: Rng = Math.random): Question {
-  const fits = SKILLS.filter((s) => !POOR_SIGNS.includes(s.id) && at <= (s.last ?? Infinity)).flatMap((s) => LEVELS.filter((l) => s.ages[l - 1] === at).map((level) => ({ id: s.id, level })));
-  const asked = tried.filter((t) => t.age === at).map((t) => t.skill);
+  const fits = SKILLS.filter((s) => !POOR_SIGNS.includes(s.id)).flatMap(({ id, levels }) => levels.flatMap(({ year }, i) => (year === at ? [{ id, level: i + 1 }] : [])));
+  const asked = tried.filter((t) => t.year === at).map((t) => t.skill);
   const fresh = fits.filter(({ id }) => !asked.includes(id));
   return until(
     () => {
@@ -42,11 +41,11 @@ export function finderQuestion({ at, tried }: Finder, rng: Rng = Math.random): Q
 }
 
 export function noteAnswer(finder: Finder, skill: string, correct: boolean): Finder {
-  const tried = [...finder.tried, { age: finder.at, skill, correct }];
+  const tried = [...finder.tried, { year: finder.at, skill, correct }];
   return { at: keepInRange(finder.at + jump(tried)), tried };
 }
 
 export function foundStage({ tried }: Finder): number {
-  const fit = (stage: number): number => tried.filter(({ age, correct }) => correct === (age <= stage)).length;
-  return STAGES.reduce((best, stage) => (fit(stage) > fit(best) ? stage : best));
+  const fit = (stage: number): number => tried.filter(({ year, correct }) => correct === (year <= stage)).length;
+  return YEARS.reduce((best, year) => (fit(year) > fit(best) ? year : best));
 }

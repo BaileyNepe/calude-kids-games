@@ -1,10 +1,21 @@
 import type { Rng } from '../../engine/math';
 import type { Level } from '../../maths/types';
+import type { GameLevels } from '../levels';
 import { int, pick, until } from '../pick';
 import type { Puzzle, Verdict } from '../rounds';
 
-export const BED_SKILLS = ['count', 'groups', 'times', 'divide', 'area', 'equations'] as const;
-export type BedSkill = (typeof BED_SKILLS)[number];
+export const BED_LEVELS = {
+  count: [1, 1],
+  groups: [1, 2, 3],
+  times: [4, 4],
+  divide: [4, 4, 5],
+  area: [3, 7, 7],
+  powers: [6],
+  equations: [8, 8, 9],
+  similar: [8, 10, 10],
+  quadratics: [10],
+} satisfies GameLevels;
+export type BedSkill = keyof typeof BED_LEVELS;
 export const MOST = 12;
 
 interface Rule {
@@ -43,11 +54,12 @@ function groups(level: Level, rng: Rng): Plan {
   return { rows: r, each: e, rules: [rowsAre(r), total(r * e)], order: `Share ${r * e} flowers equally into ${r} rows.`, hint: `What times ${r} makes ${r * e}?`, steps: [`${r * e} ÷ ${r} = ${e}`, `Put ${e} in each row.`] };
 }
 
+function powers(_: Level, rng: Rng): Plan {
+  const n = int(rng, 4, 11);
+  return { rows: n, each: n, rules: [total(n * n), { ok: (r, e) => r === e, say: (r, e) => `There are ${many(r, 'row')} but ${e} in each. Make them the same.` }], order: `Plant ${n * n} flowers in a square. Use as many rows as there are flowers in each row.`, hint: `Which number times itself makes ${n * n}?`, steps: [square(n, n), `Use ${n} rows of ${n}.`] };
+}
+
 function times(level: Level, rng: Rng): Plan {
-  if (level === 3) {
-    const n = int(rng, 5, 11);
-    return { rows: n, each: n, rules: [total(n * n), { ok: (r, e) => r === e, say: (r, e) => `There are ${many(r, 'row')} but ${e} in each. Make them the same.` }], order: `Plant ${n * n} flowers in a square. Use as many rows as there are flowers in each row.`, hint: `Which number times itself makes ${n * n}?`, steps: [square(n, n), `Use ${n} rows of ${n}.`] };
-  }
   const [r, e] = until(() => (level === 1 ? [int(rng, 3, 6), int(rng, 3, 8)] : [int(rng, 6, 9), int(rng, 6, 9)]) as [number, number], ([a, b]) => a !== b);
   return { rows: r, each: e, rules: [eachIs(e), total(r * e)], order: `Plant ${r * e} flowers with ${e} in each row.`, hint: `Which number times ${e} makes ${r * e}?`, steps: [square(r, e), `Use ${r} rows.`] };
 }
@@ -110,7 +122,32 @@ function equations(level: Level, rng: Rng): Plan {
   return plan(r, 2 * r - less, `Double the number of rows, then take away ${less}. That is how many go in each row.`, `2n - ${less}`, (a, b) => b === 2 * a - less);
 }
 
-const MAKERS: Record<BedSkill, (level: Level, rng: Rng) => Plan> = { count, groups, times, divide, area, equations };
+function similar(level: Level, rng: Rng): Plan {
+  const [a, b, k] = until(() => [int(rng, 1, 6), int(rng, 2, 6), pick(rng, level === 1 ? [2, 3, 4] : level === 2 ? [1.5, 2, 2.5, 3] : [2, 3])] as const, ([x, y, z]) => x < y && y * z <= MOST && Number.isInteger(x * z) && Number.isInteger(y * z));
+  const [r, e] = [a * k, b * k];
+  const small = `A bed has ${many(a, 'row')} with ${b} in each.`;
+  if (level === 1) return { rows: r, each: e, rules: [rowsAre(r), eachIs(e)], order: `${small} Plant an enlarged copy with a scale factor of ${k}.`, hint: `Every length gets ${k} times as long.`, steps: [`Rows: ${square(a, k)}`, `In each row: ${square(b, k)}`] };
+  if (level === 2) return { rows: r, each: e, rules: [eachIs(e), rowsAre(r)], order: `${small} Plant a similar bed with ${e} in each row.`, hint: `How many times bigger is ${e} than ${b}?`, steps: [`${e} ÷ ${b} = ${k}, so the scale factor is ${k}.`, `Rows: ${square(a, k)}`] };
+  return {
+    rows: r, each: e, rules: [total(r * e), { ok: (x, y) => x * b === y * a, say: (x, y) => `${many(x, 'row')} of ${y} is not the same shape as ${many(a, 'row')} of ${b}.` }],
+    order: `${small} Plant a similar bed with ${k * k} times the area.`, hint: `If every side is 2 times as long, the area is 4 times as big. What makes it ${k * k} times?`,
+    steps: [`√${k * k} = ${k}, so the scale factor is ${k}.`, `Rows: ${square(a, k)}, and in each row: ${square(b, k)}`],
+  };
+}
+
+function quadratics(_: Level, rng: Rng): Plan {
+  const [p, q, n] = until(() => [int(rng, 1, 5), int(rng, 2, 7), int(rng, 2, 7)] as const, ([x, y, z]) => x < y && z + y <= MOST);
+  const [r, e] = [n + p, n + q];
+  return {
+    rows: r, each: e,
+    rules: [{ ok: (a, b) => b - a === q - p, say: (a, b) => `There are ${many(a, 'row')} with ${b} in each. Each row needs ${q - p} more than the number of rows.` }, total(r * e)],
+    order: `Plant ${r * e} flowers. Make n + ${p} rows, with n + ${q} flowers in each.`,
+    hint: `Each row has ${q - p} more ${q - p === 1 ? 'flower' : 'flowers'} than there are rows. Which two numbers like that multiply to ${r * e}?`,
+    steps: [`(n + ${p})(n + ${q}) = ${r * e}`, `${square(r, e)}, so n = ${n}`],
+  };
+}
+
+const MAKERS: Record<BedSkill, (level: Level, rng: Rng) => Plan> = { count, groups, times, divide, area, powers, equations, similar, quadratics };
 
 export const makeBedPlan = (skill: BedSkill, level: Level, rng: Rng): Bed => ({ skill, level, fixedRows: null, ...MAKERS[skill](level, rng) });
 

@@ -1,10 +1,12 @@
 import { Fragment, type ReactNode } from 'react';
+import { lowered } from '../maths/tools';
 
 const FRACTION = /(?:(\d+) )?(-?[\d?]+)\/([\d?]+)/g;
-const tidy = (text: string): string => text.replace(/(?<![A-Za-z])-(?=\s?[\dx(?])/g, '−').replace(/(?<=[\d)°x]) - /g, ' − ');
+const tidy = (text: string): string => text.replace(/(?<![A-Za-z])-(?=\s?[\dx(?])/g, '−').replace(/(?<=[\d)°xy%²³⁰-⁹]) - /g, ' − ');
 
-const KEY = /((?<![A-Za-z\d])[-−]?\$?\d[\d,]*(?:\.\d+)?(?:%|°| ml\b| m\b| litres?\b)?)/;
-const marked = (text: string, keys: boolean): ReactNode => (keys ? text.split(KEY).map((bit, i) => (i % 2 ? <b className="key" key={i}>{bit}</b> : bit)) : text);
+const KEY = /((?<![\p{L}\d])[-−]?\$?\d(?:,?\d)*(?:\.\d+|(?::\d+)+)?(?:%|°C?|π|[⁰¹²³⁴-⁹⁻]+|[a-z][²³]?(?!\p{L}))?(?: ?(?:km\/h|(?:mm|cm|km|m)[²³]|(?:mm|cm|km|kg|mL|m|g|L|h|min|litres?|kilometres?|metres?|minutes?|hours?|seconds?|days?|weeks?)(?!\p{L})))?)/u;
+const raise = (text: string): ReactNode => text.split(/([⁻⁰¹²³⁴-⁹]+)/).map((bit, i) => (i % 2 ? <sup key={i}>{lowered(bit)}</sup> : bit));
+const marked = (text: string, keys: boolean): ReactNode => (keys ? text.split(KEY).map((bit, i) => (i % 2 ? <b className="key" key={i}>{raise(bit)}</b> : <Fragment key={i}>{raise(bit)}</Fragment>)) : raise(text));
 
 export function Maths({ children, keys = false }: { children: string; keys?: boolean }): ReactNode {
   const parts: ReactNode[] = [];

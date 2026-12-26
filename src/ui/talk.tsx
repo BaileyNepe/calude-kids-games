@@ -11,11 +11,11 @@ import { answerText } from '../maths/questions';
 import { num } from '../maths/rational';
 import { skillById } from '../maths/skills';
 import type { Question } from '../maths/types';
-import { read, rightLine } from '../maths/words';
+import { read, rightLine, spokenPrompt } from '../maths/words';
 import { Maths } from './maths';
 import { Earned } from './menus';
 import { Ask, Button, ReadButton, Steps, useReadAloud } from './parts';
-import { Grid, Picture } from './picture';
+import { Grid, isBig, Picture } from './picture';
 import { NumberLine, QuestionCard } from './question';
 
 type Part =
@@ -45,7 +45,7 @@ function Says({ title, text, readAloud, children }: { title: string; text: strin
 function Shown({ question, done }: { question: Question; done: boolean }): ReactNode {
   switch (question.kind) {
     case 'line': return <NumberLine min={question.min} max={question.max} value={done ? num(question.target) : question.min} onValue={() => undefined} still />;
-    case 'point': return <div className="picture wide"><Grid size={question.size} points={done ? [question.target] : []} /></div>;
+    case 'point': return <div className="picture wide"><Grid size={question.size} {...(question.from ? { from: question.from } : {})} points={done ? [question.target] : []} /></div>;
     case 'order': return <ul className="tags numbers">{question.items.map(({ label }) => <li key={label}><Maths>{label}</Maths></li>)}</ul>;
     case 'mistake': return (
       <ol className="working lines">
@@ -60,7 +60,7 @@ function Example({ lesson: { example }, readAloud, onDone }: { lesson: Lesson; r
   const [shown, setShown] = useState(0);
   const { steps, picture, prompt } = example;
   const done = shown === steps.length;
-  const spoken = example.kind === 'mistake' ? `${prompt} ${example.lines.join('. ')}` : prompt;
+  const spoken = spokenPrompt(example);
   useReadAloud(readAloud, shown ? steps[shown - 1]! : spoken);
   const next = (): void => {
     if (done) return onDone();
@@ -76,7 +76,7 @@ function Example({ lesson: { example }, readAloud, onDone }: { lesson: Lesson; r
       </header>
       <div className="asks">
         <Ask reading={read(prompt)} />
-        {picture && example.kind !== 'point' && <div className="picture"><Picture picture={picture} /></div>}
+        {picture && example.kind !== 'point' && <div className={`picture ${isBig(picture) ? 'big' : ''}`}><Picture picture={picture} /></div>}
         <Shown question={example} done={done} />
       </div>
       <div className="answers">

@@ -9,7 +9,7 @@ import { erase, writing } from '../../engine/writing';
 import { themeFor } from '../../island/themes';
 import { num } from '../../maths/rational';
 import { PASTELS, Workshop, type Kit } from '../workshop';
-import { BRIDGE_SKILLS, judgeGap, makeGap, type Gap, type Plank } from './gaps';
+import { BRIDGE_LEVELS, judgeGap, makeGap, type Gap, type Plank } from './gaps';
 
 export const GAPS = 5;
 const MOUNTAIN = 4;
@@ -113,7 +113,7 @@ export class Bridge extends Workshop<Gap> {
   private eye = 0;
 
   constructor(kit: Kit) {
-    super({ ...kit, theme: themeFor(MOUNTAIN) }, { rounds: GAPS, skills: BRIDGE_SKILLS, make: makeGap, reach: 10, pause: 3 });
+    super({ ...kit, theme: themeFor(MOUNTAIN) }, { rounds: GAPS, levels: BRIDGE_LEVELS, make: makeGap, reach: 10, pause: 3 });
     const rng = makeRng(21);
     for (let i = 0; i <= GAPS; i++) {
       const one = ledge(rng);

@@ -4,9 +4,9 @@ import { catShot } from '../art/portraits';
 import { useCell } from '../engine/cell';
 import type { Game, Prize } from '../game';
 import { sound } from '../engine/sound';
-import { holdAt, isFocused, isOn, isReady, OLDEST, onlyTopic, pitch, recordFor, setTopics, STAGES, topicsOn } from '../maths/learner';
-import { SKILLS } from '../maths/skills';
-import type { Strand } from '../maths/types';
+import { holdAt, isFocused, isOn, isReady, onlyTopic, recordFor, setTopics, topicsOn, yearOf, YEARS } from '../maths/learner';
+import { SKILLS, STRANDS } from '../maths/skills';
+import type { Skill } from '../maths/types';
 import { catsForLevel, collectionProgress, getCat, getLevel, levelProgress, LEVELS, RARITY_STYLE, type Cat } from '../save/cats';
 import { FIRST_CATS, type GameName, type Save } from '../save/save';
 import { lighthouseState, xpToOpen } from '../save/xp';
@@ -176,8 +176,12 @@ export function CatAlbum({ game }: { game: Game }): ReactNode {
   );
 }
 
-const STRANDS: Strand[] = ['First steps', 'Number', 'Fractions', 'Proportion', 'Algebra', 'Shape', 'Measure', 'Data'];
-const FEEL = ['Needs practice', 'Just started', 'Getting there', 'Going well', 'Strong', 'Really strong'];
+const FEEL = ['needs practice', 'just started', 'getting there', 'going well', 'strong', 'really strong'];
+
+function taughtIn({ levels }: Skill): string {
+  const [first, last] = [levels[0]!.year, levels.at(-1)!.year];
+  return first === last ? `Taught in Year ${first}` : `Taught in Years ${first} to ${last}`;
+}
 
 export function Topics({ game }: { game: Game }): ReactNode {
   const { learner } = useCell(game.save);
@@ -214,7 +218,7 @@ export function Topics({ game }: { game: Game }): ReactNode {
                       <button type="button" className="switch" role="switch" aria-checked={active} aria-label={s.name} disabled={only} onClick={() => change(setTopics(learner, [s.id], !active))}><i /></button>
                       <div>
                         <b>{s.name}</b>
-                        <small>{r.seen ? `${FEEL[r.strength]}, ${['easier', 'medium', 'harder'][pitch(learner, s.id) - 1]} questions` : isReady(learner, s.id) ? 'Not tried yet' : `Usually ages ${s.ages[0]} to ${s.last ?? OLDEST}`}</small>
+                        <small>{r.seen || isReady(learner, s.id) ? `Year ${yearOf(learner, s.id)}, ${r.seen ? FEEL[r.strength] : 'not tried yet'}` : taughtIn(s)}</small>
                         {r.seen > 0 && <span className="strength" aria-hidden="true">{Array.from({ length: 5 }, (_, i) => <i key={i} className={i < r.strength ? 'on' : ''} />)}</span>}
                       </div>
                       {only ? <span className="only">Only this</span> : <button type="button" className="text-button" onClick={() => change(onlyTopic(learner, s.id))}>Only this<span className="hidden">: {s.name}</span></button>}
@@ -243,9 +247,9 @@ export function Settings({ game }: { game: Game }): ReactNode {
   const save = useCell(game.save);
   const { learner } = save;
   const { fixed } = learner;
-  const hold = (stage: number | null): void => {
+  const hold = (year: number | null): void => {
     sound.play('tap');
-    game.save.change({ learner: holdAt(learner, stage) });
+    game.save.change({ learner: holdAt(learner, year) });
   };
   return (
     <Sheet title="Settings" onClose={() => game.open(null)}>
@@ -255,10 +259,10 @@ export function Settings({ game }: { game: Game }): ReactNode {
       <Switch on={save.others} name="See other players" note="They only see your character, clothes and cat. Nobody can type or talk." onChange={(on) => game.setOthers(on)} />
       <div className="field">
         <b>Question level</b>
-        <small>{fixed === null ? `Automatic. It follows how you play, and is now at age ${learner.stage}.` : `Held at age ${fixed}. It will not change as you play.`}</small>
-        <div className="ages with-auto" role="group" aria-label="Question level">
-          <button type="button" aria-pressed={fixed === null} onClick={() => hold(null)}>Auto</button>
-          {STAGES.map((a) => <button key={a} type="button" aria-pressed={fixed === a} aria-label={`Hold at age ${a}`} onClick={() => hold(a)}>{a}</button>)}
+        <small>{fixed === null ? `Automatic. It follows how you play, and is now at Year ${learner.stage}.` : `Held at Year ${fixed}. It will not change as you play.`}</small>
+        <div className="years with-auto" role="group" aria-label="Question level">
+          <button type="button" aria-pressed={fixed === null} onClick={() => hold(null)}><span>Auto</span></button>
+          {YEARS.map((year) => <button key={year} type="button" aria-pressed={fixed === year} aria-label={`Hold at Year ${year}`} onClick={() => hold(year)}><span>Year {year}</span></button>)}
         </div>
       </div>
       <Button onClick={() => void game.findLevel()}>Find my level again</Button>

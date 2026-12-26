@@ -7,7 +7,7 @@ import { damp, range } from '../../engine/math';
 import { sound } from '../../engine/sound';
 import { writing } from '../../engine/writing';
 import { Workshop, type Kit } from '../workshop';
-import { HALF_DAY, judgeLaunch, makeLaunch, ROCKET_SKILLS, turn, type Launch } from './launches';
+import { HALF_DAY, judgeLaunch, makeLaunch, ROCKET_LEVELS, turn, type Launch } from './launches';
 
 export const LAUNCHES = 5;
 const SIZE = 0.82;
@@ -122,7 +122,7 @@ export class Rocket extends Workshop<Launch> {
   private born = 0;
 
   constructor(kit: Kit) {
-    super(kit, { rounds: LAUNCHES, skills: ROCKET_SKILLS, make: makeLaunch, reach: 8, pause: 2.7 });
+    super(kit, { rounds: LAUNCHES, levels: ROCKET_LEVELS, make: makeLaunch, reach: 8, pause: 2.7 });
     this.ship.add(this.rocket.object);
     this.rocket.object.scale.setScalar(SIZE);
     this.tank.object.position.set(2.75, 0, 0);

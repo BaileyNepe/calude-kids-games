@@ -99,7 +99,7 @@ function style(material: THREE.MeshStandardMaterial, tips: number | undefined, t
 const wardrobe = new Map<string, THREE.MeshStandardMaterial>();
 
 function dyed(recipe: unknown[], original: THREE.MeshStandardMaterial, paint: (material: THREE.MeshStandardMaterial) => void): THREE.MeshStandardMaterial {
-  const key = JSON.stringify(recipe);
+  const key = JSON.stringify([original.vertexColors, ...recipe]);
   const known = wardrobe.get(key);
   if (known) return known;
   const material = original.clone();

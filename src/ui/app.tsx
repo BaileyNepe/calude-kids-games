@@ -5,7 +5,7 @@ import type { GameName } from '../save/save';
 import { ChallengeScreen, LighthousePanel } from './challenge';
 import { DashScreen } from './dash';
 import { DevTools } from './dev';
-import { AgeScreen, FinderScreen } from './finder';
+import { FinderScreen, YearScreen } from './finder';
 import { DressUp } from './finds';
 import { IslandScreen } from './island';
 import { CatAlbum, CharacterScreen, FirstCatScreen, Loading, PrizeScreen, Settings, Title, Topics } from './menus';
@@ -27,8 +27,8 @@ export function App({ game }: { game: Game }): ReactNode {
       <main className={`screen ${screen.name === 'house' ? 'harbour' : screen.name}`} inert={covered}>
         {screen.name === 'title' && <Title game={game} />}
         {screen.name === 'character' && <CharacterScreen game={game} />}
-        {screen.name === 'age' && <AgeScreen game={game} again={screen.again} />}
-        {screen.name === 'finder' && <FinderScreen game={game} world={screen.world} age={screen.age} />}
+        {screen.name === 'year' && <YearScreen game={game} again={screen.again} />}
+        {screen.name === 'finder' && <FinderScreen game={game} world={screen.world} year={screen.year} />}
         {screen.name === 'first-cat' && <FirstCatScreen game={game} />}
         {(screen.name === 'harbour' || screen.name === 'house') && <IslandScreen world={screen.world} game={game} />}
         {screen.name === 'shop' && <ShopScreen world={screen.world} game={game} />}

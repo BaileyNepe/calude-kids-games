@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { LOOKS } from '../art/looks';
+import { makeRng } from '../engine/math';
 import { goBackTo, pickLesson } from '../maths/lessons';
-import { newLearner, recordAnswer, setTopics, STAGES, topicsOn } from '../maths/learner';
+import { newLearner, recordAnswer, setTopics, topicsOn, YEARS } from '../maths/learner';
 import { answerText, makeQuestion } from '../maths/questions';
-import { SKILLS } from '../maths/skills';
+import { levelsOf, SKILLS } from '../maths/skills';
 import { ISLANDS } from '../save/islands';
 import { greeting, ISLANDERS, residents, spokenTopic, teachersOf, tipsFor } from './islanders';
 
@@ -15,9 +16,9 @@ describe('the islanders', () => {
     expect([...taught].sort()).toEqual([...topics].sort());
   });
 
-  it.each(STAGES)('all have something to teach at age %i', (age) => {
+  it.each(YEARS)('all have something to teach in Year %i', (year) => {
     for (const { teaches } of ISLANDERS) {
-      const skill = pickLesson(newLearner(age), teaches, [], undefined, () => 0.5);
+      const skill = pickLesson(newLearner(year), teaches, [], undefined, () => 0.5);
       expect(teaches).toContain(skill);
     }
   });
@@ -55,26 +56,26 @@ describe('choosing a lesson', () => {
   const picks = (...given: [Parameters<typeof pickLesson>[0], readonly string[], Parameters<typeof pickLesson>[3]]): Set<string | null> => new Set(rolls.map((r) => pickLesson(given[0], pond, given[1], given[2], () => r)));
 
   it('starts with what the lighthouse showed you need', () => {
-    expect(picks(newLearner(10), ['area'], undefined)).toEqual(new Set(['area']));
+    expect(picks(newLearner(6), ['area'], undefined)).toEqual(new Set(['area']));
   });
 
   it('starts with what you have been getting wrong', () => {
-    expect(picks(recordAnswer(newLearner(10), 'divide', false, 0), [], undefined)).toEqual(new Set(['divide']));
+    expect(picks(recordAnswer(newLearner(6), 'divide', false, 0), [], undefined)).toEqual(new Set(['divide']));
   });
 
   it('comes back to a lesson that went wrong, and moves on from one that went right', () => {
-    expect(picks(newLearner(10), [], { skill: 'times', right: false })).toEqual(new Set(['times']));
-    expect(picks(newLearner(10), [], { skill: 'times', right: true })).not.toContain('times');
+    expect(picks(newLearner(6), [], { skill: 'times', right: false })).toEqual(new Set(['times']));
+    expect(picks(newLearner(6), [], { skill: 'times', right: true })).not.toContain('times');
   });
 
   it('only teaches topics that are switched on, and says when there are none', () => {
-    const only = setTopics(setTopics(newLearner(10), topics, false), ['sums'], true);
+    const only = setTopics(setTopics(newLearner(6), topics, false), ['sums'], true);
     expect(pickLesson({ ...only, topics: { ...Object.fromEntries(topics.map((id) => [id, id === 'area'])) } }, pond, ['times'], undefined)).toBe('area');
     expect(pickLesson({ ...only, topics: Object.fromEntries(topics.map((id) => [id, id === 'sums'])) }, pond, [], undefined)).toBeNull();
   });
 
   it('keeps going when only one topic is left', () => {
-    const learner = { ...newLearner(10), topics: Object.fromEntries(topics.map((id) => [id, id === 'area'])) };
+    const learner = { ...newLearner(6), topics: Object.fromEntries(topics.map((id) => [id, id === 'area'])) };
     expect(topicsOn(learner, pond)).toEqual(['area']);
     expect(pickLesson(learner, pond, [], { skill: 'area', right: true })).toBe('area');
   });
@@ -82,12 +83,13 @@ describe('choosing a lesson', () => {
 
 describe('going back over a step', () => {
   it('never gives the answer away', () => {
-    for (const skill of topics) for (const level of [1, 2, 3] as const) for (let i = 0; i < 40; i++) {
-      const question = makeQuestion(skill, level);
+    const rng = makeRng(17);
+    for (const skill of SKILLS) for (const level of levelsOf(skill)) for (let i = 0; i < 40; i++) {
+      const question = makeQuestion(skill.id, level, rng);
       const step = goBackTo(question);
       if (step === null || question.kind !== 'number') continue;
-      const [value] = answerText(question).match(/-?\d[\d./]*/) ?? [];
-      expect((step.match(/-?\d[\d./]*/g) ?? []).map((n) => n.replace(/\.$/, '')), `${question.prompt} | ${step}`).not.toContain(value);
+      const [value] = answerText(question).replace(/,(?=\d{3})/g, '').match(/-?\d[\d./]*/) ?? [];
+      expect((step.replace(/,(?=\d{3})/g, '').match(/-?\d[\d./]*/g) ?? []).map((n) => n.replace(/\.$/, '')), `${question.prompt} | ${step}`).not.toContain(value);
     }
   });
 });

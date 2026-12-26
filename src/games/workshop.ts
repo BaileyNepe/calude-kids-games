@@ -13,6 +13,7 @@ import type { Theme } from '../island/themes';
 import type { Level } from '../maths/types';
 import type { Cat as CatCard } from '../save/cats';
 import type { SaveBox } from '../save/save';
+import type { GameLevels } from './levels';
 import { Rounds, type Puzzle } from './rounds';
 
 export interface Kit {
@@ -25,7 +26,7 @@ export interface Kit {
 
 interface Game<P extends Puzzle> {
   rounds: number;
-  skills: readonly P['skill'][];
+  levels: GameLevels<P['skill']>;
   make: (skill: P['skill'], level: Level, rng: () => number) => P;
   pause?: number;
   reach?: number;
@@ -57,8 +58,8 @@ export abstract class Workshop<P extends Puzzle> extends Rounds<P> {
   private readonly timers: { left: number; then: () => void }[] = [];
   private party = 0;
 
-  constructor({ stage, save, look, buddy, theme }: Kit, { rounds, skills, make, pause, reach = 9, fov = 36 }: Game<P>) {
-    super(save, rounds, skills, make, pause);
+  constructor({ stage, save, look, buddy, theme }: Kit, { rounds, levels, make, pause, reach = 9, fov = 36 }: Game<P>) {
+    super(save, rounds, levels, make, pause);
     this.camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 500);
     this.scene.fog = new THREE.Fog(theme.sky.glow, 30, 110);
     this.light = daylight(this.scene, stage.renderer, reach, theme);
