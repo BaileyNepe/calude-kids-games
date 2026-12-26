@@ -10,7 +10,7 @@ import { getLevel } from '../save/cats';
 import { lighthouseState, xpToOpen } from '../save/xp';
 import { Icon } from './icons';
 import { Button, Sheet, XpBar } from './parts';
-import { PlacePicture } from './places';
+import { PlacePicture } from './place-picture';
 import { Leave } from './play';
 import { QuestionCard } from './question';
 
@@ -34,13 +34,19 @@ function Practise({ skills, character }: { skills: string[]; character: string |
 
 export function LighthousePanel({ game }: { game: Game }): ReactNode {
   const save = useCell(game.save);
-  const { level, xp, practise, character } = save;
+  const { level, place, xp, practise, character } = save;
   const state = lighthouseState(save);
   const need = xpToOpen(level);
   const next = state === 'finished' ? null : getLevel(level + 1);
   return (
     <Sheet title="The lighthouse" onClose={() => game.open(null)}>
-      {!next ? <p>Its light is on, and every island is open. Well done!</p> : (
+      {!next ? <p>Its light is on, and every island is open. Well done!</p> : place < level ? (
+        <>
+          <p>This light is already on. The next one to light is on {getLevel(level).name}.</p>
+          <XpBar xp={xp} need={need} />
+          <Button tone="coral" big onClick={() => game.travel(level, 'lighthouse')}>Go to {getLevel(level).name}</Button>
+        </>
+      ) : (
         <>
           <div className="opened">
             <PlacePicture level={level + 1} />

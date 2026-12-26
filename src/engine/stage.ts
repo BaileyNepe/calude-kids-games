@@ -91,5 +91,6 @@ export function disposeScene(scene: THREE.Object3D): void {
     const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
     for (const material of materials) if (!material.userData.shared) material.dispose();
     if (object instanceof THREE.SkinnedMesh) object.skeleton.dispose();
+    if (object instanceof THREE.InstancedMesh) object.dispose();
   });
 }

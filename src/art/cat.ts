@@ -4,6 +4,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { hashText, makeRng, range } from '../engine/math';
 import { shared } from '../engine/shared';
+import { FIND_SLOTS, findById, type Outfit } from '../save/finds';
+import { makeTrinket, type Trinket } from './trinkets';
 
 export interface CatCoat {
   body: number;
@@ -150,11 +152,15 @@ export class Cat {
   readonly object = new THREE.Group();
   private readonly mixer: THREE.AnimationMixer;
   private readonly wings: THREE.Mesh[] = [];
+  private readonly rest = new Map<string, THREE.Matrix4>();
+  private readonly model: THREE.Object3D;
+  private readonly born: { slot: 'head' | 'back'; object: THREE.Object3D }[] = [];
+  private worn: Trinket[] = [];
   private playing: THREE.AnimationAction | null = null;
   private current: CatMove | null = null;
   private after: CatMove = 'idle';
 
-  constructor(coat: CatCoat, id = 'cat') {
+  constructor(coat: CatCoat, id = 'cat', outfit: Outfit = {}) {
     if (!source) throw new Error('loadCats has to finish first');
     const seed = hashText(id) % 997;
     const model = clone(source.scene);
@@ -168,31 +174,56 @@ export class Cat {
       part.frustumCulled = false;
       skin = part;
     });
+    this.model = model;
     this.object.add(model);
     this.object.updateMatrixWorld(true);
-    const wear = (bone: string, thing: THREE.Object3D, x: number, y: number, z: number, tilt = 0): void => {
-      const holder = model.getObjectByName(bone)!;
-      const spot = new THREE.Matrix4().makeRotationX(tilt).setPosition(x, y, z);
-      thing.applyMatrix4(spot.premultiply(holder.matrixWorld.clone().invert()));
-      thing.castShadow = true;
-      holder.add(thing);
-    };
-    if (coat.crown) wear('Head', crown(), 0, 0.5, 0.05, -0.1);
+    for (const bone of ['Head', 'Spine']) this.rest.set(bone, model.getObjectByName(bone)!.matrixWorld.clone().invert());
+    if (coat.crown) this.wear('Head', this.own(crown(), 'head'), 0, 0.5, 0.05, -0.1);
     if (coat.wings) {
       for (const side of [1, -1]) {
         const one = wing(side);
         const holder = new THREE.Group();
         holder.add(one);
-        wear('Spine', holder, side * 0.05, 0.23, -0.06, -0.35);
+        this.wear('Spine', this.own(holder, 'back'), side * 0.05, 0.23, -0.06, -0.35);
         this.wings.push(one);
       }
     }
+    this.dress(outfit);
     if (coat.sparkles) this.object.add(sparkles(seed, coat.accent ?? coat.body));
     if (!skin) throw new Error('The cat file has no body');
     this.mixer = new THREE.AnimationMixer(model);
     this.mixer.addEventListener('finished', () => this.play(this.after));
     this.play('idle');
     this.mixer.update((seed % 50) * 0.07);
+  }
+
+  private wear(bone: string, thing: THREE.Object3D, x: number, y: number, z: number, tilt = 0): void {
+    const spot = new THREE.Matrix4().makeRotationX(tilt).setPosition(x, y, z);
+    thing.applyMatrix4(spot.premultiply(this.rest.get(bone)!));
+    thing.castShadow = true;
+    this.model.getObjectByName(bone)!.add(thing);
+  }
+
+  private own<T extends THREE.Object3D>(object: T, slot: 'head' | 'back'): T {
+    this.born.push({ slot, object });
+    return object;
+  }
+
+  dress(outfit: Outfit): void {
+    for (const { object } of this.worn) {
+      object.removeFromParent();
+      object.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      });
+    }
+    this.worn = FIND_SLOTS.flatMap((slot) => {
+      const find = outfit[slot] && findById(outfit[slot]);
+      return find ? [makeTrinket(find)] : [];
+    });
+    for (const { object, bone, at, tilt } of this.worn) this.wear(bone, object, ...at, tilt);
+    for (const { slot, object } of this.born) object.visible = !outfit[slot];
   }
 
   play(move: CatMove, fade = 0.22): void {
@@ -218,6 +249,7 @@ export class Cat {
     this.mixer.update(dt * speed);
     const flap = 0.25 + 0.3 * Math.sin(shared.uTime.value * 5);
     this.wings.forEach((one, i) => (one.rotation.y = (i ? 1 : -1) * flap));
+    for (const { flaps } of this.worn) flaps.forEach((one, i) => (one.rotation.y = (i ? 1 : -1) * flap));
   }
 
   dispose(): void {

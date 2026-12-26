@@ -4,6 +4,7 @@ import { sound } from '../engine/sound';
 import type { Game } from '../game';
 import { greeting, ISLANDERS, spokenTopic, type Islander } from '../island/islanders';
 import type { Friend, Walk } from '../island/walk';
+import { storyFor } from '../maths/story';
 import { makeLesson, pickLesson, type Lesson } from '../maths/lessons';
 import { pitch } from '../maths/learner';
 import { answerText } from '../maths/questions';
@@ -101,6 +102,7 @@ export function Talking({ world, game, friend }: { world: Walk; game: Game; frie
   const islander: Islander = ISLANDERS.find((i) => i.id === friend.id)!;
   const [part, setPart] = useState<Part>(() => ({ name: 'chat', line: greeting(islander, friend.name, save.taught[friend.id], world.chats(friend.id)) }));
   const tip = useRef(0);
+  const tips = useRef(world.tips(friend.id));
   const before = useRef(save.xp);
   const { readAloud } = save;
 
@@ -118,14 +120,14 @@ export function Talking({ world, game, friend }: { world: Walk; game: Game; frie
 
   const teach = (): void => {
     sound.play('tap');
-    const { learner, practise, taught } = game.save.get();
+    const { learner, practise, taught, place } = game.save.get();
     const skill = pickLesson(learner, islander.teaches, practise, taught[friend.id]);
     before.current = game.save.get().xp;
-    setPart(skill ? { name: 'idea', lesson: makeLesson(skill, pitch(learner, skill)) } : { name: 'none' });
+    setPart(skill ? { name: 'idea', lesson: makeLesson(skill, pitch(learner, skill), Math.random, storyFor(place)) } : { name: 'none' });
   };
   const help = (): void => {
     sound.play('tap');
-    setPart({ name: 'chat', line: islander.tips[tip.current++ % islander.tips.length]! });
+    setPart({ name: 'chat', line: tips.current[tip.current++ % tips.current.length]! });
   };
   const finish = (lesson: Lesson, clean: boolean, solved: boolean): void => {
     game.save.learned(friend.id, lesson.skill, solved, clean);

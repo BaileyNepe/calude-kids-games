@@ -11,6 +11,7 @@ export interface Line {
 }
 
 interface Room {
+  place: number;
   guests: Set<Guest>;
 }
 
@@ -36,12 +37,11 @@ export class Rooms {
     return new Visitor(line, this.next++, this, this.clock);
   }
 
-  seat(guest: Visitor): Room {
-    let room = [...this.rooms].find((r) => r.guests.size < ROOM_SIZE);
-    if (!room) this.rooms.add((room = { guests: new Set() }));
+  seat(guest: Visitor, place: number): Room {
+    let room = [...this.rooms].find((r) => r.place === place && r.guests.size < ROOM_SIZE);
+    if (!room) this.rooms.add((room = { place, guests: new Set() }));
     const taken = new Set([...room.guests].map((g) => (g as Visitor).name));
-    do guest.name = `${this.pick(FIRST)} ${this.pick(SECOND)}`;
-    while (taken.has(guest.name));
+    while (!guest.name || taken.has(guest.name)) guest.name = `${this.pick(FIRST)} ${this.pick(SECOND)}`;
     room.guests.add(guest);
     return room;
   }
@@ -113,9 +113,10 @@ class Visitor implements Guest {
     const said = readMessage(text);
     if (!said) return;
     if (said.t === 'hi') {
-      this.room ??= this.rooms.seat(this);
       const { t: _, ...card } = said;
       if (this.player && this.player.house !== card.house) this.hide();
+      if (this.room && this.room.place !== card.place) this.stepOut();
+      this.room ??= this.rooms.seat(this, card.place);
       this.player = { ...card, id: this.id, name: this.name };
       this.tell({ t: 'room', me: { id: this.id, name: this.name }, all: this.others().map((g) => g.player!) });
       this.spread({ t: 'in', player: this.player });
@@ -139,6 +140,10 @@ class Visitor implements Guest {
   }
 
   leave(): void {
+    this.stepOut();
+  }
+
+  private stepOut(): void {
     this.hide();
     if (!this.room) return;
     this.room.guests.delete(this);

@@ -1,7 +1,8 @@
 # Math World
 
 A maths adventure for 5 to 14 year olds.
-Walk around a 3D island, talk to the islanders and learn from them, play six maths games, bring home cats, buy clothes and light the lighthouse to reach the next island.
+Explore 15 islands, each with its own shape and its own maths games.
+Talk to the islanders and learn from them, find hidden decorations for your cats, bring home new cats, buy clothes and light the lighthouse to reach the next island.
 Other players on the island can be seen, but players cannot chat with each other.
 
 The first version of the game still works at `/classic.html`, and its notes are in [src/classic/README.md](src/classic/README.md).
@@ -106,6 +107,12 @@ into the iOS project.
 | Stepping Stones (3D) | Hop across the river along a number pattern | Counting on and back, skip counting, times tables, sequences |
 | Market Stall (3D) | Put the right goods or money on the tray for each customer | Counting, how many more, money and change, decimals, discounts, unit prices |
 | Garden Builder (3D) | Choose the rows and the flowers in each row | Counting, equal groups, times tables, sharing, area and perimeter, equations |
+| Owl Post (3D) | Fly each letter to the right bird house | Counting, place value, times tables, fractions, decimals and negatives on a line, coordinates |
+| Snow Bridge (3D) | Load the sled with planks that fill the gap exactly | Number bonds, adding, two-digit sums, decimals, fraction sums |
+| Rocket Launch (3D) | Set the fuel, the clock or the ramp, then launch | Counting, adding, telling the time, order of operations, powers, angles |
+| Balance Temple (3D) | Make both sides of the scales weigh the same | Number bonds, adding, times tables, expressions, equations |
+| Pyramid Builder (3D) | Pick the three blocks that fit | Shapes, area, angles, equal fractions, algebra |
+| Candy Factory (3D) | Mix, share and pack the sweets | Counting, equal groups, halves, dividing, fractions and percentages of amounts, ratio |
 
 If none of a game's own topics are switched on, it asks ordinary questions from the topics that are.
 
@@ -121,7 +128,7 @@ Walk up to one, or tap them, and press Talk.
 | Where they stand | What they teach |
 | --- | --- |
 | By the jetty | Adding and taking away, negative numbers, order of operations, estimating, spotting mistakes |
-| By the potion cottage | Making 5, 10 and 20, place value, fractions, decimals, percentages, ratio, telling the time |
+| By the cottage | Making 5, 10 and 20, place value, fractions, decimals, percentages, ratio, telling the time |
 | Near the dressing room | Shapes, money, angles, graphs, averages and chance, algebra |
 | By the pond | Counting, times tables, dividing, area, powers, patterns |
 
@@ -141,7 +148,7 @@ Every house on the island opens into its own room.
 
 | House | Inside |
 | --- | --- |
-| Potion cottage (purple roof) | The cauldron, which starts Magic Potion |
+| Cottage (purple roof) | The cauldron, which starts Magic Potion, on islands with that game, and the dressing-up chest on the others |
 | Cat house (red roof) | Your cats, napping or wandering, and the cat book |
 | Dressing room (teal roof) | A mirror where you buy and change clothes or change character, and outfits on show |
 
@@ -164,20 +171,56 @@ Players at age 7 or under get bigger tap answers, more pictures and questions re
 ## Islands and the lighthouse
 
 There are 15 islands, and the save calls each one a level.
-Right answers earn XP: 10 on a first try, 6 with a hint and 4 on a second try.
-Enough XP opens the lighthouse, and the amount grows from 120 to 250, set in `src/save/xp.ts`.
+Each island has three games, and none of them were on the island before it.
+The last island has all twelve.
 
-The lighthouse challenge is 10 questions at the player's own level, with one try each and no hints.
-Getting 8 right opens the next island.
-A player who misses it sees which topics to practise and which islander can help, and can try again after finishing one game.
+| Island | Shape | Games |
+| --- | --- | --- |
+| 1 Meadow | Round, with a cove | Garden Builder, Stepping Stones, Market Stall |
+| 2 Seaside | Crescent | Treasure Dive, Dolphin Dash, Magic Potion |
+| 3 Forest | Leaf | Owl Post, Garden Builder, Stepping Stones |
+| 4 Mountain | Long ridge | Snow Bridge, Magic Potion, Dolphin Dash |
+| 5 Space | Ring around a crater | Rocket Launch, Owl Post, Market Stall |
+| 6 Jungle | Two halves and a bridge | Balance Temple, Stepping Stones, Snow Bridge |
+| 7 Desert | Wide dunes | Pyramid Builder, Market Stall, Rocket Launch |
+| 8 Candy Land | Heart | Candy Factory, Balance Temple, Magic Potion |
+| 9 Volcano | Horseshoe | Snow Bridge, Dolphin Dash, Pyramid Builder |
+| 10 Crystal Caves | Jagged star | Treasure Dive, Candy Factory, Owl Post |
+| 11 Cloud Kingdom | Chain of small islands | Rocket Launch, Pyramid Builder, Garden Builder |
+| 12 Deep Ocean | Fish | Treasure Dive, Dolphin Dash, Balance Temple |
+| 13 Fairy Garden | Flower | Magic Potion, Owl Post, Candy Factory |
+| 14 Dreamland | Moon and a star | Stepping Stones, Snow Bridge, Rocket Launch |
+| 15 Rainbow Realm | Rainbow arc | All twelve |
 
-A new island brings:
+A new island also brings:
 
-- a new look for the island, set in `src/island/themes.ts`
+- a new look, set in `src/island/themes.ts`
+- its own topics, which about two in three questions come from, and its own story words, from `src/maths/story.ts`
+- 3 hidden decorations, from `src/save/finds.ts`
 - 10 new cats, from `src/save/cats.ts`
 - new clothes in the dressing room, from `src/art/wear.ts`
 
 Players can go back to any island that is open.
+
+Right answers earn XP, and each island pays more than the one before: 10 on Meadow, 40 on Space, 900 on Rainbow Realm.
+A right answer with a hint earns 60% of that, and one on a second try earns 40%.
+The bar grows at the same pace, so an island takes 12 to 25 right answers when it is played on that island.
+Playing Meadow to open a much later island would take hundreds of answers.
+All of this is set in `src/save/xp.ts`.
+
+A full bar opens the lighthouse challenge: 10 questions on the island's own topics at the player's own level, with one try each and no hints.
+Getting 8 right opens the next island.
+A player who misses it sees which topics to practise and which islander can help, and can try again after finishing one game.
+
+- `src/save/islands.ts` holds the games and topics of each island.
+- `src/island/plans.ts` holds the shape of each island and where everything stands.
+
+## Hidden decorations
+
+Three things are hidden on each island, in bushes, sand and crates, and every player's are in different places.
+Walk up to a rustling spot and press the button to look.
+Each one is something a cat can wear on its head, face, neck or back, and there are 45 in all.
+Cats try them on from the cat book, or at the dressing-up chest in the cottage.
 
 ## Topics
 
@@ -187,7 +230,7 @@ Early topics such as counting to 20 drop out once a player has outgrown them.
 
 ## Other players
 
-Up to 8 players share an island.
+Up to 8 players share a room, and everyone in it is on the same island.
 They see each other's character, clothes, cat, position, emotes and dances, and can pet each other's cats.
 Players inside a house are only seen by others in the same house.
 
@@ -212,6 +255,11 @@ Questions are typed, placed on a line or grid, put in order, chosen, or found as
 - `reviewDelay` in `src/maths/learner.ts` decides how soon a topic comes back.
 - `nextSkill` in the same file favours topics that are weak or due.
 
+## Dev tools
+
+Cmd+Shift+\ on a Mac, or Ctrl+Shift+\ elsewhere, opens a small panel.
+It jumps between islands, fills the XP bar, adds coins, unlocks the decorations, opens any game and shows the answers.
+
 ## Structure
 
 ```
@@ -227,7 +275,14 @@ src/
 │   ├── stones/     trails.ts is the rules, stones.ts the 3D world
 │   ├── market/     orders.ts is the rules, market.ts the 3D world
 │   ├── garden/     beds.ts is the rules, garden.ts the 3D world
-│   ├── rounds.ts   What stones, market and garden share: rounds, coins and scoring
+│   ├── post/       streets.ts is the rules, post.ts the 3D world
+│   ├── bridge/     gaps.ts is the rules, bridge.ts the 3D world
+│   ├── rocket/     launches.ts is the rules, rocket.ts the 3D world
+│   ├── balance/    loads.ts is the rules, balance.ts the 3D world
+│   ├── pyramid/    blocks.ts is the rules, pyramid.ts the 3D world
+│   ├── factory/    boxes.ts is the rules, factory.ts the 3D world
+│   ├── rounds.ts   What every game but dive, potion and dash shares: rounds, coins and scoring
+│   ├── workshop.ts The scene, camera and player that the last six share
 │   └── challenge/  The lighthouse challenge
 ├── live/           Messages, rooms and the client for other players   (unit tested)
 ├── server/         The web server

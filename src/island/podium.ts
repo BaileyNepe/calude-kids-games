@@ -89,7 +89,7 @@ export class Podium implements World {
 
   private addCats(cards: CatCard[], size: number): void {
     cards.forEach((card, i) => {
-      const cat = new Cat(card.look, card.id);
+      const cat = new Cat(card.look, card.id, card.outfit);
       cat.object.scale.setScalar(size);
       cat.object.position.set(cards.length === 1 && this.near ? 0 : i % 2 ? -0.72 : 0.72, 0, 0.15);
       cat.object.rotation.y = this.near ? 0.2 : i % 2 ? 0.3 : -0.3;

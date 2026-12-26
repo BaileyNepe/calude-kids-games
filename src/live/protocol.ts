@@ -1,13 +1,14 @@
 import type { Move } from '../art/people';
 import { LOOKS } from '../art/looks';
 import { knownWear, type Wear } from '../art/wear';
-import { HOUSES, type House } from '../island/land';
-import { getCat } from '../save/cats';
+import { isHouse, type House } from '../island/land';
+import { getCat, MAX_LEVEL } from '../save/cats';
+import { knownOutfit, type Outfit } from '../save/finds';
 
 export const LIVE_PATH = '/live';
 export const ROOM_SIZE = 8;
 export const MAX_MESSAGE = 512;
-export const EDGE = 45;
+export const EDGE = 55;
 
 export interface Act {
   id: string;
@@ -42,6 +43,8 @@ export interface Card extends Spot {
   who: string;
   wear: Wear;
   cat: string;
+  place: number;
+  outfit?: Outfit;
   house?: House;
 }
 
@@ -85,9 +88,10 @@ export function readMessage(text: string): FromPlayer | null {
   if (!spot) return null;
   if (said.t === 'at') return { t: 'at', ...spot };
   if (said.t !== 'hi') return null;
-  const { who, cat } = said;
-  const house = HOUSES.find((h) => h.id === said.house)?.id;
-  if (said.house !== undefined && !house) return null;
+  const { who, cat, house, place = 1 } = said;
+  if (house !== undefined && !isHouse(house)) return null;
+  if (typeof place !== 'number' || !Number.isInteger(place) || place < 1 || place > MAX_LEVEL) return null;
   if (typeof who !== 'string' || !LOOKS.some((l) => l.id === who) || typeof cat !== 'string' || !getCat(cat)) return null;
-  return { t: 'hi', ...spot, who, cat, wear: knownWear(said.wear), ...(house && { house }) };
+  const outfit = knownOutfit(said.outfit);
+  return { t: 'hi', ...spot, who, cat, place, wear: knownWear(said.wear), ...(Object.keys(outfit).length > 0 && { outfit }), ...(house && { house }) };
 }

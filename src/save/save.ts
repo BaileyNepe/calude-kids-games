@@ -4,19 +4,23 @@ import type { Taught } from '../maths/lessons';
 import { SKILLS } from '../maths/skills';
 import { knownWear, wearItem, type Slot, type Wear } from '../art/wear';
 import { getCat, levelProgress, MAX_LEVEL, rollReward, type RewardResult } from './cats';
-import { addXp, OLD_CATS_TO_OPEN, XP, xpToOpen } from './xp';
+import { findById, FIND_SLOTS, knownOutfit, type FindSlot, type Outfit } from './finds';
+import { addXp, OLD_CATS_TO_OPEN, oldXpToOpen, worth, xpToOpen } from './xp';
 
-export const GAMES = ['dive', 'potion', 'dash', 'stones', 'market', 'garden'] as const;
+export const GAMES = ['dive', 'potion', 'dash', 'stones', 'market', 'garden', 'post', 'bridge', 'rocket', 'balance', 'pyramid', 'factory'] as const;
 export type GameName = (typeof GAMES)[number];
 
 export interface Save {
-  version: 1;
+  version: 2;
   coins: number;
   cats: string[];
   buddy: string | null;
   character: string | null;
   owned: string[];
   wear: Wear;
+  found: string[];
+  outfits: Record<string, Outfit>;
+  luck: number;
   level: number;
   place: number;
   xp: number;
@@ -48,13 +52,16 @@ const whole = (v: unknown, fallback: number, least = 0, most = Number.MAX_SAFE_I
 const counts = (raw?: unknown): Record<GameName, number> => Object.fromEntries(GAMES.map((g) => [g, whole(isObject(raw) ? raw[g] : 0, 0)])) as Record<GameName, number>;
 
 export const freshSave = (): Save => ({
-  version: 1,
+  version: 2,
   coins: 0,
   cats: [],
   buddy: null,
   character: null,
   owned: [],
   wear: {},
+  found: [],
+  outfits: {},
+  luck: 0,
   level: 1,
   place: 1,
   xp: 0,
@@ -79,6 +86,20 @@ function tidyTaught(raw: unknown): Save['taught'] {
     const last = raw[id];
     return isObject(last) && typeof last.skill === 'string' && teaches.includes(last.skill) ? [[id, { skill: last.skill, right: last.right === true }]] : [];
   }));
+}
+
+function tidyOutfits(raw: unknown, cats: readonly string[], found: readonly string[]): Save['outfits'] {
+  if (!isObject(raw)) return {};
+  return Object.fromEntries(cats.flatMap((id) => {
+    const outfit = Object.fromEntries(Object.entries(knownOutfit(raw[id])).filter(([, item]) => found.includes(item)));
+    return Object.keys(outfit).length ? [[id, outfit]] : [];
+  }));
+}
+
+function readXp(raw: Loose, level: number): number {
+  if (raw.version === 2) return whole(raw.xp, 0, 0, xpToOpen(level));
+  const old = oldXpToOpen(level);
+  return old ? Math.floor((whole(raw.xp, 0, 0, old) / old) * xpToOpen(level)) : 0;
 }
 
 function parseObject(text: string | null): Loose | null {
@@ -132,7 +153,8 @@ export function readSave(shelf: Shelf): Save {
     const owned = [...new Set(Array.isArray(raw.owned) ? raw.owned.filter((id): id is string => typeof id === 'string' && wearItem(id) !== undefined) : [])];
     const wear = knownWear(raw.wear);
     const reached = whole(raw.level, 1, 1, MAX_LEVEL);
-    const { level, xp } = raw.xp === undefined ? oldProgress(cats, reached) : { level: reached, xp: whole(raw.xp, 0, 0, xpToOpen(reached)) };
+    const { level, xp } = raw.xp === undefined ? oldProgress(cats, reached) : { level: reached, xp: readXp(raw, reached) };
+    const found = [...new Set(Array.isArray(raw.found) ? raw.found.filter((id): id is string => typeof id === 'string' && findById(id) !== undefined) : [])];
     return {
       ...fresh,
       coins: whole(raw.coins, 0),
@@ -141,6 +163,9 @@ export function readSave(shelf: Shelf): Save {
       character: typeof raw.character === 'string' ? raw.character : null,
       owned,
       wear: Object.fromEntries(Object.entries(wear).filter(([, id]) => owned.includes(id))),
+      found,
+      outfits: tidyOutfits(raw.outfits, cats, found),
+      luck: whole(raw.luck, 0),
       level,
       place: whole(raw.place, level, 1, level),
       xp,
@@ -170,8 +195,10 @@ export class SaveBox {
   constructor(
     private readonly shelf: Shelf,
     private readonly clock: () => number = Date.now,
+    rng: () => number = Math.random,
   ) {
-    this.data = readSave(shelf);
+    const data = readSave(shelf);
+    this.data = data.luck ? data : { ...data, luck: 1 + Math.floor(rng() * 1e9) };
   }
 
   readonly get = (): Save => this.data;
@@ -192,12 +219,14 @@ export class SaveBox {
   }
 
   answer(skill: string, correct: boolean, helped = false): void {
-    const { learner, xp, level } = this.data;
-    this.change({ learner: recordAnswer(learner, skill, correct, this.clock(), helped), ...(correct && { xp: addXp(xp, helped ? XP.helped : XP.right, level) }) });
+    const { learner, xp, level, place } = this.data;
+    const { right, helped: less } = worth(place);
+    this.change({ learner: recordAnswer(learner, skill, correct, this.clock(), helped), ...(correct && { xp: addXp(xp, helped ? less : right, level) }) });
   }
 
   mend(): void {
-    this.change({ xp: addXp(this.data.xp, XP.mended, this.data.level) });
+    const { xp, level, place } = this.data;
+    this.change({ xp: addXp(xp, worth(place).mended, level) });
   }
 
   learned(from: Post, skill: string, right: boolean, clean: boolean): void {
@@ -227,6 +256,24 @@ export class SaveBox {
     const { [slot]: _, ...rest } = this.data.wear;
     if (id === null) this.change({ wear: rest });
     else if (this.data.owned.includes(id) && wearItem(id)?.slot === slot) this.change({ wear: { ...rest, [slot]: id } });
+  }
+
+  discover(id: string): boolean {
+    const { found } = this.data;
+    if (found.includes(id) || !findById(id)) return false;
+    this.change({ found: [...found, id] });
+    return true;
+  }
+
+  dressCat(cat: string, slot: FindSlot, id: string | null): void {
+    const { cats, found, outfits } = this.data;
+    if (!cats.includes(cat) || (id !== null && (!found.includes(id) || findById(id)?.slot !== slot))) return;
+    const outfit = Object.fromEntries(FIND_SLOTS.flatMap((s) => {
+      const item = s === slot ? id : outfits[cat]?.[s];
+      return item ? [[s, item]] : [];
+    }));
+    const { [cat]: _, ...rest } = outfits;
+    this.change({ outfits: Object.keys(outfit).length ? { ...rest, [cat]: outfit } : rest });
   }
 
   addCat(id: string): void {

@@ -1,6 +1,7 @@
 import { AREA, FIRST_SKILLS, HALVES, MEASURE_SKILLS, SHAPES } from './early';
 import { add, compare, decimal, div, fraction, hcf, mul, num, rat, same, sub } from './rational';
 import { carries, flip, int, noCarry, pick, shuffled, slip, smallFromBig, until, type Rng } from './tools';
+import type { Story } from './story';
 import type { Draft, Level, Skill } from './types';
 
 const neg = (n: number): string => (n < 0 ? `(${n})` : `${n}`);
@@ -109,7 +110,7 @@ function times(level: Level, rng: Rng): Draft {
   };
 }
 
-function divide(level: Level, rng: Rng): Draft {
+function divide(level: Level, rng: Rng, story: Story): Draft {
   if (level === 1) {
     const d = int(rng, 3, 12);
     const q = until(() => int(rng, 3, 12), (n) => n !== d);
@@ -128,18 +129,19 @@ function divide(level: Level, rng: Rng): Draft {
     const r = int(rng, 1, seats - 1);
     const people = seats * q + r;
     const up = flip(rng);
+    const { trip, pack } = story;
     return {
       kind: 'number',
       prompt: up
-        ? `${people} people need to cross the bay. Each boat holds ${seats}. How many boats are needed?`
-        : `A baker has ${people} buns and packs them in bags of ${seats}. How many full bags can be made?`,
+        ? `${people} ${trip.riders} ${trip.need}. Each ${trip.ride} holds ${seats}. How many ${trip.ride}s are needed?`
+        : `A ${pack.who} has ${people} ${pack.items}. Each ${pack.box} holds ${seats}. How many full ${/(x|ch)$/.test(pack.box) ? `${pack.box}es` : `${pack.box}s`} will there be?`,
       answer: rat(up ? q + 1 : q),
       mistakes: [
-        up ? slip(q, `${q} boats carry ${seats * q} people, so ${r} would be left behind.`) : slip(q + 1, `The last bag would only have ${r} in it, so it is not full.`),
+        up ? slip(q, `${q} of them carry ${seats * q}, so ${r} would be left behind.`) : slip(q + 1, `The last ${pack.box} would only have ${r} in it, so it is not full.`),
         slip(r, 'That is the number left over.'),
       ],
       hint: 'Divide first, then think about what the left-over ones mean.',
-      steps: [`${people} ÷ ${seats} = ${q} with ${r} left over.`, up ? `The ${r} left over still need a boat.` : `The ${r} left over do not fill a bag.`, `The answer is ${up ? q + 1 : q}`],
+      steps: [`${people} ÷ ${seats} = ${q} with ${r} left over.`, up ? `The ${r} left over still need a ${trip.ride}.` : `The ${r} left over do not fill a ${pack.box}.`, `The answer is ${up ? q + 1 : q}`],
     };
   }
   const by = pick(rng, [rat(1, 2), rat(1, 5), rat(1, 10), rat(1, 4), rat(2, 5)]);
@@ -327,7 +329,7 @@ function percentWorking(p: number, base: number): [string, string] {
   return [`10% of ${base} is ${ten}, so 5% is ${ten / 2}`, lots === 1 ? `${p}% is 10% + 5%: ${ten} + ${ten / 2} = ${part}` : `${p}% is ${lots} lots of 10% and one 5%: ${lots * ten} + ${ten / 2} = ${part}`];
 }
 
-function percent(level: Level, rng: Rng): Draft {
+function percent(level: Level, rng: Rng, story: Story): Draft {
   const p = level === 1 ? pick(rng, [10, 25, 50, 20]) : pick(rng, [5, 15, 30, 35, 40, 60, 75, 80]);
   const base = until(() => int(rng, 2, level === 2 ? 24 : 20) * 10, (b) => (b * p) % 100 === 0 && b !== 100 && (p % 25 !== 0 || b % 4 === 0));
   const part = (base * p) / 100;
@@ -346,7 +348,7 @@ function percent(level: Level, rng: Rng): Draft {
   const answer = up ? base + part : base - part;
   return {
     kind: 'number',
-    prompt: up ? `A diving lamp costs $${base}. The price goes up by ${p}%. What is the new price?` : `A brass telescope costs $${base}. It is ${p}% off. What do you pay?`,
+    prompt: up ? `A ${story.dearer} costs $${base}. The price goes up by ${p}%. What is the new price?` : `A ${story.cheaper} costs $${base}. It is ${p}% off. What do you pay?`,
     answer: rat(answer),
     mistakes: [slip(part, 'That is only the change. Now use it to find the new price.'), slip(up ? base + p : base - p, `${p}% is not the same as $${p}.`), slip(up ? base - part : base + part, up ? 'The price went up, not down.' : 'The price went down, not up.')],
     unit: '$',
@@ -355,17 +357,18 @@ function percent(level: Level, rng: Rng): Draft {
   };
 }
 
-function ratio(level: Level, rng: Rng): Draft {
+function ratio(level: Level, rng: Rng, story: Story): Draft {
   const [a, b] = until<[number, number]>(() => [int(rng, 1, 5), int(rng, 2, 7)], ([x, y]) => x !== y && hcf(x, y) === 1);
   const k = int(rng, 3, 9);
   if (level === 1) {
+    const { what, unit, first, second } = story.recipe;
     return {
       kind: 'number',
-      prompt: `A potion uses ${a} drop${a > 1 ? 's' : ''} of moonwater for every ${b} drops of fern oil. How much fern oil goes with ${a * k} drops of moonwater?`,
+      prompt: `${what} uses ${a} ${unit}${a > 1 ? 's' : ''} of ${first} for every ${b} ${unit}s of ${second}. How many ${unit}s of ${second} go with ${a * k} ${unit}s of ${first}?`,
       answer: rat(b * k),
       mistakes: [slip(Math.abs(a * k + b - a), 'You added the same amount to both. A recipe has to be multiplied.'), slip(a * k * b, a > 1 ? `Find how many times bigger ${a * k} is than ${a}.` : 'Check your times table.')],
       hint: `How many times bigger is ${a * k} than ${a}?`,
-      steps: [`${a * k} ÷ ${a} = ${k}, so the recipe is ${k} times bigger.`, 'Do the same to the fern oil.', `${b} × ${k} = ${b * k}`],
+      steps: [`${a * k} ÷ ${a} = ${k}, so the recipe is ${k} times bigger.`, `Do the same to the ${second}.`, `${b} × ${k} = ${b * k}`],
       picture: { type: 'ratio', parts: [a, b], each: `${k}` },
     };
   }
@@ -375,7 +378,7 @@ function ratio(level: Level, rng: Rng): Draft {
     const answer = (askB ? b : a) * k;
     return {
       kind: 'number',
-      prompt: `Share ${total} pearls between Kai and Mira in the ratio ${a}:${b}. How many does ${askB ? 'Mira' : 'Kai'} get?`,
+      prompt: `Share ${total} ${story.share} between Kai and Mira in the ratio ${a}:${b}. How many does ${askB ? 'Mira' : 'Kai'} get?`,
       answer: rat(answer),
       mistakes: [slip((askB ? a : b) * k, `That is ${askB ? 'Kai' : 'Mira'}'s share. Check the order of the ratio.`), slip(k, 'That is the size of one part.'), slip(rat(total, askB ? b : a), `Divide by all ${a + b} parts, not just ${askB ? b : a}.`)],
       hint: `How many parts are there altogether? ${a} + ${b}`,
@@ -386,31 +389,34 @@ function ratio(level: Level, rng: Rng): Draft {
   const lo = Math.min(a, b);
   const hi = Math.max(a, b);
   const gap = (hi - lo) * k;
+  const { first, second, items } = story.two;
   return {
     kind: 'number',
-    prompt: `Gold and silver coins are in the ratio ${hi}:${lo}. There are ${gap} more gold than silver. How many coins are there altogether?`,
+    prompt: `${first} and ${second} ${items} are in the ratio ${hi}:${lo}. There are ${gap} more ${first.toLowerCase()} than ${second}. How many ${items} are there altogether?`,
     answer: rat((hi + lo) * k),
-    mistakes: [slip(hi * k, 'That is just the gold coins.'), slip(rat(gap, hi + lo), `The ${gap} is the difference between them, not the total.`), slip(gap * (hi + lo), `First find what one part is worth: ${gap} is ${hi - lo} part${hi - lo > 1 ? 's' : ''}.`)],
+    mistakes: [slip(hi * k, `That is just the ${first.toLowerCase()} ${items}.`), slip(rat(gap, hi + lo), `The ${gap} is the difference between them, not the total.`), slip(gap * (hi + lo), `First find what one part is worth: ${gap} is ${hi - lo} part${hi - lo > 1 ? 's' : ''}.`)],
     hint: `How many parts is the difference? ${hi} - ${lo}`,
     steps: [`The difference is ${hi - lo} part${hi - lo > 1 ? 's' : ''}, and that is ${gap}.`, `One part = ${k}`, `Altogether ${hi + lo} parts: ${hi + lo} × ${k} = ${(hi + lo) * k}`],
     picture: { type: 'ratio', parts: [hi, lo], each: `${k}` },
   };
 }
 
-function negatives(level: Level, rng: Rng): Draft {
+function negatives(level: Level, rng: Rng, story: Story): Draft {
   if (level === 1) {
     const from = -int(rng, 2, 15);
     const move = until(() => int(rng, 3, 20), (m) => m !== -from);
     const up = flip(rng);
     const answer = up ? from + move : from - move;
+    const { who, unit, ask, zero, high, ...ways } = story.depth;
+    const gap = unit === 'm' ? ' m' : unit;
     return {
       kind: 'number',
-      prompt: `A submarine is at ${from} m. It ${up ? 'rises' : 'sinks'} ${move} m. What is its new depth?${up && answer > 0 ? ' (It can jump out of the water!)' : ''}`,
+      prompt: `${who} is at ${from}${gap}. It ${up ? ways.up : ways.down} ${move}${gap}. ${ask}${up && answer > 0 && high ? ` (${high})` : ''}`,
       answer: rat(answer),
       signed: true,
-      unit: 'm',
-      mistakes: [slip(-answer, 'Right distance, but check which side of zero you are on.'), slip(up ? from - move : from + move, up ? 'Rising means the number goes up.' : 'Sinking means the number goes down.')],
-      hint: 'Picture a number line going straight up and down, with the sea surface at 0.',
+      unit,
+      mistakes: [slip(-answer, 'Right distance, but check which side of zero you are on.'), slip(up ? from - move : from + move, up ? 'Going up means the number gets bigger.' : 'Going down means the number gets smaller.')],
+      hint: `Picture a number line going straight up and down, with ${zero} at 0.`,
       steps: [`Start at ${from}.`, `Move ${move} ${up ? 'up' : 'down'}.`, `${from} ${up ? '+' : '-'} ${move} = ${answer}`],
       picture: { type: 'line', min: Math.min(from, answer) - 2, max: Math.max(0, answer) + 2, marks: [{ at: from, label: 'start' }, { at: answer, label: 'end' }] },
     };
@@ -800,19 +806,20 @@ function powers(level: Level, rng: Rng): Draft {
   };
 }
 
-function data(level: Level, rng: Rng): Draft {
+function data(level: Level, rng: Rng, story: Story): Draft {
   if (level < 3) {
     const n = level === 1 ? 4 : 5;
     const list = until(() => Array.from({ length: n }, () => int(rng, 2, 20)), (l) => l.reduce((s, v) => s + v, 0) % n === 0 && new Set(l).size === n);
     const total = list.reduce((s, v) => s + v, 0);
     const mean = total / n;
+    const { who, items } = story.finders;
     if (level === 1)
       return {
         kind: 'number',
-        prompt: `Four divers find ${list.join(', ')} shells. What is the mean (average)?`,
+        prompt: `Four ${who} find ${list.join(', ')} ${items}. What is the mean (average)?`,
         answer: rat(mean),
-        mistakes: [slip(total, 'That is the total. Now share it out equally.'), slip(rat(total, 2), `There are ${n} divers, so divide by ${n}.`), slip(Math.max(...list) - Math.min(...list), 'That is the range. The mean shares everything out equally.')],
-        hint: 'Imagine putting all the shells in a pile and sharing them equally.',
+        mistakes: [slip(total, 'That is the total. Now share it out equally.'), slip(rat(total, 2), `There are ${n} ${who}, so divide by ${n}.`), slip(Math.max(...list) - Math.min(...list), 'That is the range. The mean shares everything out equally.')],
+        hint: `Imagine putting all the ${items} in a pile and sharing them equally.`,
         steps: [`Add them: ${list.join(' + ')} = ${total}`, `There are ${n} numbers.`, `${total} ÷ ${n} = ${mean}`],
       };
     const missing = list[n - 1]!;
@@ -834,11 +841,11 @@ function data(level: Level, rng: Rng): Draft {
   const t = r + b + g;
   return {
     kind: 'number',
-    prompt: `A bag has ${r} red, ${b} blue and ${g} green gems. You take one without looking. What is the probability it is not red?`,
+    prompt: `A bag has ${r} red, ${b} blue and ${g} green ${story.bag}. You take one without looking. What is the probability it is not red?`,
     answer: rat(t - r, t),
     format: 'fraction',
-    mistakes: [slip(rat(r, t), 'That is the chance that it is red.'), slip(rat(b, t), 'Green gems are not red either.'), slip(rat(r, b + g), 'Divide by all the gems in the bag.')],
-    hint: 'How many gems are not red? How many are there altogether?',
+    mistakes: [slip(rat(r, t), 'That is the chance that it is red.'), slip(rat(b, t), 'The green ones are not red either.'), slip(rat(r, b + g), 'Divide by everything in the bag.')],
+    hint: 'How many are not red? How many are there altogether?',
     steps: [`Not red: ${b} + ${g} = ${b + g}`, `Altogether: ${t}`, `${b + g}/${t}${hcf(b + g, t) > 1 ? ` = ${fraction(rat(b + g, t))}` : ''}`],
   };
 }

@@ -1,14 +1,17 @@
 import { fraction, rat } from './rational';
 import { carries, flip, int, noCarry, pick, shuffled, slip, smallFromBig, until, type Rng } from './tools';
+import type { Story } from './story';
 import type { Draft, FlatShape, Level, Skill, SolidShape, TextOption, Thing } from './types';
 
-const THINGS: readonly Thing[] = ['shell', 'star', 'fish', 'apple', 'flower'];
-const many: Record<Thing, string> = { shell: 'shells', star: 'stars', fish: 'fish', apple: 'apples', flower: 'flowers' };
+const many: Record<Thing, string> = {
+  shell: 'shells', star: 'stars', fish: 'fish', apple: 'apples', flower: 'flowers', acorn: 'acorns', snowflake: 'snowflakes',
+  planet: 'planets', moon: 'moons', banana: 'bananas', cactus: 'cactus plants', sweet: 'sweets', gem: 'gems', cloud: 'clouds',
+};
 const s = (n: number): string => (n === 1 ? '' : 's');
 
-function count(level: Level, rng: Rng): Draft {
+function count(level: Level, rng: Rng, story: Story): Draft {
   if (level === 1) {
-    const thing = pick(rng, THINGS);
+    const thing = pick(rng, story.things);
     const n = int(rng, 2, 10);
     return {
       kind: 'number',
@@ -68,10 +71,10 @@ function bonds(level: Level, rng: Rng): Draft {
   };
 }
 
-function sums(level: Level, rng: Rng): Draft {
+function sums(level: Level, rng: Rng, story: Story): Draft {
   const plus = flip(rng);
   if (level === 1) {
-    const thing = pick(rng, THINGS);
+    const thing = pick(rng, story.things);
     const [a, b] = plus ? until(() => [int(rng, 1, 7), int(rng, 1, 7)] as const, ([x, y]) => x + y <= 10) : until(() => [int(rng, 3, 10), int(rng, 1, 7)] as const, ([x, y]) => x - y >= 1);
     const answer = plus ? a + b : a - b;
     return {
@@ -207,11 +210,9 @@ function skip(level: Level, rng: Rng): Draft {
   };
 }
 
-const HOLDERS = [['plate', 'bun'], ['nest', 'egg'], ['boat', 'cat'], ['bag', 'pearl']] as const;
-
-function groups(level: Level, rng: Rng): Draft {
+function groups(level: Level, rng: Rng, story: Story): Draft {
   if (level === 1) {
-    const thing = pick(rng, THINGS);
+    const thing = pick(rng, story.things);
     if (flip(rng)) {
       const n = int(rng, 2, 10);
       return {
@@ -239,21 +240,21 @@ function groups(level: Level, rng: Rng): Draft {
   const n = until(() => int(rng, 2, 10), (v) => v !== by);
   const total = n * by;
   if (flip(rng)) {
-    const [holder, item] = pick(rng, HOLDERS);
-    const story = level === 2 && flip(rng);
+    const [holder, item] = pick(rng, story.holders);
+    const told = level === 2 && flip(rng);
     return {
       kind: 'number',
-      prompt: story ? `There are ${n} ${holder}s with ${by} ${item}s in each. How many ${item}s are there?` : `${n} × ${by}`,
+      prompt: told ? `There are ${n} ${holder}s with ${by} ${item}s in each. How many ${item}s are there?` : `${n} × ${by}`,
       answer: rat(total),
       mistakes: [slip(n + by, `That is adding. You need ${n} lots of ${by}.`), slip(total - by, `That is ${n - 1} lots of ${by}. You need ${n}.`), slip(total + by, `That is ${n + 1} lots of ${by}. You need ${n}.`)],
       hint: `Count in ${by}s.`,
       steps: [`Count in ${by}s, ${n} times.`, Array.from({ length: n }, (_, i) => by * (i + 1)).slice(0, -1).join(', ') + ' ...', `${n} × ${by} = ${total}`],
     };
   }
-  const story = level === 2 || flip(rng);
+  const told = level === 2 || flip(rng);
   return {
     kind: 'number',
-    prompt: story ? `Share ${total} pearls between ${by} friends. How many does each friend get?` : `${total} ÷ ${by}`,
+    prompt: told ? `Share ${total} ${story.share} between ${by} friends. How many does each friend get?` : `${total} ÷ ${by}`,
     answer: rat(n),
     mistakes: [slip(total - by, 'That is taking away. This one is sharing.'), slip(n + 1, `${by} lots of ${n + 1} is ${by * (n + 1)}. That is too many.`), slip(n - 1, `${by} lots of ${n - 1} is ${by * (n - 1)}. There are some left to share.`)],
     hint: `What times ${by} makes ${total}?`,
@@ -261,8 +262,8 @@ function groups(level: Level, rng: Rng): Draft {
   };
 }
 
-function halves(level: Level, rng: Rng): Draft {
-  const thing = pick(rng, THINGS);
+function halves(level: Level, rng: Rng, story: Story): Draft {
+  const thing = pick(rng, story.things);
   if (level < 3) {
     const [parts, name] = level === 1 ? ([2, 'Half'] as const) : pick(rng, [[4, 'A quarter'], [3, 'A third'], [2, 'Half']] as const);
     const share = level === 1 ? int(rng, 1, 10) : parts === 2 ? int(rng, 8, 25) : int(rng, 2, 6);
@@ -404,10 +405,9 @@ function clock(level: Level, rng: Rng): Draft {
   };
 }
 
-const GOODS: readonly [string, number, number][] = [['kite', 3, 9], ['bucket', 2, 6], ['sun hat', 4, 9], ['toy boat', 5, 9], ['shell necklace', 2, 8]];
 const dollars = (cents: number): string => `$${cents % 100 ? (cents / 100).toFixed(2) : cents / 100}`;
 
-function money(level: Level, rng: Rng): Draft {
+function money(level: Level, rng: Rng, story: Story): Draft {
   if (level < 3) {
     const kinds = level === 1 ? [100, 200] : [10, 20, 50];
     const cents = until(
@@ -427,7 +427,7 @@ function money(level: Level, rng: Rng): Draft {
       picture: { type: 'coins', cents },
     };
   }
-  const [item, lo, hi] = pick(rng, GOODS);
+  const [item, lo, hi] = pick(rng, story.goods);
   const price = int(rng, lo, hi) * 100 + pick(rng, [0, 0, 50, 20, 80]);
   const paid = price < 500 && flip(rng) ? 500 : pick(rng, [1000, 2000]);
   const change = paid - price;
@@ -443,7 +443,7 @@ function money(level: Level, rng: Rng): Draft {
   };
 }
 
-function area(level: Level, rng: Rng): Draft {
+function area(level: Level, rng: Rng, story: Story): Draft {
   const around = flip(rng);
   const [w, h] = until(() => (level === 1 ? [int(rng, 2, 6), int(rng, 2, 5)] : [int(rng, 3, 12), int(rng, 2, 9)]) as [number, number], ([x, y]) => x > y && x * y !== 2 * (x + y));
   if (level === 1 && !around)
@@ -457,7 +457,7 @@ function area(level: Level, rng: Rng): Draft {
       picture: { type: 'tiles', wide: w, high: h, squares: true },
     };
   if (level < 3) {
-    const place = pick(rng, ['garden', 'raft', 'pool', 'deck']);
+    const place = pick(rng, story.plots);
     const [ask, answer, unit] = around ? ([level === 1 ? 'How far is it all the way around the edge?' : 'What is its perimeter?', 2 * (w + h), 'm'] as const) : (['What is its area?', w * h, 'm²'] as const);
     return {
       kind: 'number',

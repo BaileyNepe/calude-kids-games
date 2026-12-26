@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { shared } from '../engine/shared';
-import { height } from './land';
+import type { Land } from './land';
 import type { Theme } from './themes';
 
 const REACH = 64;
 
-export function makeWater({ sea, sky }: Theme, open?: number): THREE.Mesh {
-  const size = open === undefined ? 256 : 1;
+export function makeWater({ sea, sky }: Theme, under: Land | number): THREE.Mesh {
+  const open = typeof under === 'number';
+  const size = open ? 1 : 256;
   const tint = (color: number): { value: THREE.Color } => ({ value: new THREE.Color(color) });
   const data = new Uint16Array(size * size);
   for (let j = 0; j < size; j++) {
-    for (let i = 0; i < size; i++) data[j * size + i] = THREE.DataUtils.toHalfFloat(open === undefined ? height(((i + 0.5) / size - 0.5) * REACH * 2, ((j + 0.5) / size - 0.5) * REACH * 2) : -open);
+    for (let i = 0; i < size; i++) data[j * size + i] = THREE.DataUtils.toHalfFloat(open ? -under : under.height(((i + 0.5) / size - 0.5) * REACH * 2, ((j + 0.5) / size - 0.5) * REACH * 2));
   }
   const bed = new THREE.DataTexture(data, size, size, THREE.RedFormat, THREE.HalfFloatType);
   bed.minFilter = bed.magFilter = THREE.LinearFilter;
@@ -18,7 +19,7 @@ export function makeWater({ sea, sky }: Theme, open?: number): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { uTime: shared.uTime, uBed: { value: bed }, uReach: { value: REACH }, uDeep: { value: open ?? 5 }, uShallow: tint(sea.shallow), uMiddle: tint(sea.middle), uBlue: tint(sea.deep), uGlow: tint(sky.glow) },
+    uniforms: { uTime: shared.uTime, uBed: { value: bed }, uReach: { value: REACH }, uDeep: { value: open ? under : 5 }, uShallow: tint(sea.shallow), uMiddle: tint(sea.middle), uBlue: tint(sea.deep), uGlow: tint(sky.glow) },
     vertexShader: `
       varying vec3 vAt; uniform float uTime;
       void main() {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../engine/math';
+import { ISLANDS } from '../save/islands';
 import { holdAt, isFocused, isLittle, isOn, newLearner, nextSkill, onlyTopic, pitch, placeAt, recordAnswer, recordFor, setTopics, STAGES, startLevel, topicsOn, type Learner } from './learner';
 import { SKILLS, skillById } from './skills';
 
@@ -52,6 +53,19 @@ describe('learner', () => {
     const rng = makeRng(8);
     const ids = SKILLS.map((s) => s.id);
     for (let i = 0; i < 300; i++) expect(nextSkill(newLearner(14), NOW, rng, ids, 'ratio')).not.toBe('ratio');
+  });
+
+  it.each(STAGES)('gives an island its own topics about two times in three at age %i, all at the right level', (age) => {
+    const learner = newLearner(age);
+    for (const { topics } of ISLANDS) {
+      const rng = makeRng(age);
+      const picks: string[] = [];
+      for (let i = 0; i < 600; i++) picks.push(nextSkill(learner, NOW, rng, undefined, picks.at(-1), topics));
+      const own = picks.filter((id) => topics.includes(id));
+      expect(own.length / picks.length).toBeGreaterThan(0.55);
+      const fits = picks.filter((id) => skillById(id).ages[startLevel(id, age) - 1]! >= age - 2);
+      expect(fits.length / picks.length).toBeGreaterThan(0.9);
+    }
   });
 });
 

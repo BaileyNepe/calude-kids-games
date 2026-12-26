@@ -21,7 +21,7 @@ const sum = (text: string): number =>
 type Solve = (n: number[], m: RegExpMatchArray) => number;
 const FROM_WORDS: readonly [RegExp, Solve][] = [
   [/^(\d+) people need .* holds (\d+)\. How many boats/, ([a, b]) => Math.ceil(a! / b!)],
-  [/^A baker has (\d+) buns .* bags of (\d+)\./, ([a, b]) => Math.floor(a! / b!)],
+  [/^A baker has (\d+) buns\. Each bag holds (\d+)\. How many full bags/, ([a, b]) => Math.floor(a! / b!)],
   [/^In ([\d.]+), what is the (\d) worth/, (_, m) => {
     const [text, digit] = [m[1]!, m[2]!];
     const [at, dot] = [text.indexOf(digit), text.indexOf('.')];

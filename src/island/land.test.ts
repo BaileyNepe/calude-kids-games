@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { DOOR_REACH, doorstep, floorOf, INDOORS } from './indoors';
 import { EDGE } from '../live/protocol';
-import { canStand, COTTAGE, GARDEN, ground, height, HOUSES, inland, JETTY, outside, PATHS, POND, SUB_SPOT } from './land';
+import { MAX_LEVEL } from '../save/cats';
+import { findsFor } from '../save/finds';
+import { ISLANDS } from '../save/islands';
+import { entries, subSpot } from './doors';
+import { DOOR_REACH, doorstep, floorOf, INDOORS, TREASURE_ROOM, type Indoors } from './indoors';
+import { HOUSE_IDS, isPlot, landFor, outside, POND_SIZE } from './land';
+import { PLANS } from './plans';
+import { folkSpots, hidingPlaces, POSTS } from './spots';
+
+const PLACES = ISLANDS.map((_, i) => i + 1);
 
 function reachable(from: { x: number; z: number }, stand: (x: number, z: number) => boolean, step = 0.2): (x: number, z: number, near: number) => boolean {
   const seen = new Set<string>();
@@ -17,63 +25,118 @@ function reachable(from: { x: number; z: number }, stand: (x: number, z: number)
   return (x, z, near) => spots.some(([a, b]) => Math.hypot(a * step - x, b * step - z) < near);
 }
 
-describe('the island', () => {
-  it('lets you walk every path from end to end', () => {
-    for (const path of PATHS) {
-      for (let i = 1; i < path.length; i++) {
-        const [ax, az] = path[i - 1]!;
-        const [bx, bz] = path[i]!;
-        for (let t = 0; t <= 1; t += 0.05) expect(canStand(ax + (bx - ax) * t, az + (bz - az) * t), `blocked at ${ax + (bx - ax) * t}, ${az + (bz - az) * t}`).toBe(true);
-      }
-    }
+describe('the list of islands', () => {
+  it('has a plan, games and topics for every island', () => {
+    expect(PLANS).toHaveLength(MAX_LEVEL);
+    expect(ISLANDS).toHaveLength(MAX_LEVEL);
   });
 
-  it('lets you walk the whole jetty but not off it', () => {
-    for (let z = 10; z < JETTY.to - 0.3; z += 0.2) expect(canStand(JETTY.x, z), `blocked at z ${z}`).toBe(true);
-    expect(canStand(JETTY.x, JETTY.to + 1)).toBe(false);
-    expect(canStand(JETTY.x + 2, JETTY.to - 2)).toBe(false);
+  it('never repeats a game from the island before, until the last one has them all', () => {
+    for (let i = 1; i < ISLANDS.length - 1; i++) expect(ISLANDS[i]!.games.filter((g) => ISLANDS[i - 1]!.games.includes(g)), `island ${i + 1}`).toEqual([]);
+    expect(ISLANDS.at(-1)!.games).toHaveLength(12);
   });
 
-  it('lets you cross the pond on the stones but not swim in it', () => {
-    for (let x = -6; x <= 6; x += 0.2) expect(canStand(POND.x + x, POND.z), `blocked at ${x}`).toBe(true);
-    for (let x = -5; x < 5; x += 0.1) expect(Math.abs(ground(POND.x + x + 0.1, POND.z) - ground(POND.x + x, POND.z))).toBeLessThan(0.45);
-    expect(canStand(POND.x, POND.z + 1.5)).toBe(false);
-    expect(canStand(POND.x, POND.z - 1.5)).toBe(false);
-  });
-
-  it('puts the garden and the pond where you can walk to them', () => {
-    const near = reachable({ x: 0, z: 5 }, (x, z) => canStand(x, z) && inland(x, z) > 0, 0.4);
-    const [plot, shore] = [outside(GARDEN, 0, GARDEN.d / 2 + 1.1), outside(POND, 0, POND.r + 1.5)];
-    expect(near(plot.x, plot.z, 0.6)).toBe(true);
-    expect(near(shore.x, shore.z, 0.6)).toBe(true);
-  });
-
-  it('stays inside the area other players can stand in', () => {
-    for (let turn = 0; turn < 6.28; turn += 0.02) expect(inland(Math.cos(turn) * (EDGE - 1), Math.sin(turn) * (EDGE - 1))).toBeLessThan(0);
-  });
-
-  it('has no cliffs at the start of the jetty', () => {
-    for (let z = 9; z < 14; z += 0.1) expect(Math.abs(ground(JETTY.x, z + 0.1) - ground(JETTY.x, z))).toBeLessThan(0.45);
-  });
-
-  it('keeps the submarine in deep enough water and people out of the sea and the cottage', () => {
-    expect(height(SUB_SPOT.x, SUB_SPOT.z)).toBeLessThan(-1);
-    expect(canStand(0, 40)).toBe(false);
-    expect(canStand(COTTAGE.x, COTTAGE.z)).toBe(false);
+  it('gives every island a different shape', () => {
+    const outlines = PLACES.map((place) => {
+      const { bounds } = landFor(place);
+      return [bounds.west, bounds.east, bounds.north, bounds.south, bounds.size].join();
+    });
+    expect(new Set(outlines).size).toBe(MAX_LEVEL);
   });
 });
 
-describe('the houses', () => {
-  it('each have a front door you can walk to', () => {
-    const near = reachable({ x: 0, z: 5 }, (x, z) => canStand(x, z) && inland(x, z) > 0, 0.4);
-    for (const house of HOUSES) {
-      const step = outside(house, -1, house.d / 2 + 0.6);
-      expect(near(step.x, step.z, 0.6), house.id).toBe(true);
+describe.each(PLACES)('island %i', (place) => {
+  const land = landFor(place);
+  const { games } = ISLANDS[place - 1]!;
+  const doors = entries(land, games);
+  const folk = folkSpots(land, doors);
+  const near = reachable(land.start, land.stand, 0.4);
+
+  it('has room for each of its games and nothing left over', () => {
+    expect(doors.map((d) => d.id).filter((id) => (games as readonly string[]).includes(id)).sort()).toEqual([...games].sort());
+    expect(land.plots.map((p) => p.id).sort()).toEqual(games.filter(isPlot).sort());
+  });
+
+  it('lets you walk every path from end to end', () => {
+    for (const path of land.paths) for (let i = 1; i < path.length; i++) {
+      const [[ax, az], [bx, bz]] = [path[i - 1]!, path[i]!];
+      for (let t = 0; t <= 1; t += 0.05) expect(land.stand(ax + (bx - ax) * t, az + (bz - az) * t), `blocked at ${ax + (bx - ax) * t}, ${az + (bz - az) * t}`).toBe(true);
     }
   });
 
-  it.each(HOUSES.map(({ id }) => id))('%s has room to walk to everything', (id) => {
-    const indoors = INDOORS[id];
+  it('lets you walk to every door and back out of it', () => {
+    for (const { id, at, reach, leave } of doors) {
+      expect(near(at.x, at.z, reach - 0.2), `cannot reach ${id}`).toBe(true);
+      expect(land.stand(leave.x, leave.z), `stuck leaving ${id}`).toBe(true);
+      expect(near(leave.x, leave.z, 0.6), `cut off leaving ${id}`).toBe(true);
+    }
+  });
+
+  it('puts the islanders where you can talk to them', () => {
+    for (const post of POSTS) {
+      expect(land.stand(folk[post].x, folk[post].z), post).toBe(true);
+      expect(near(folk[post].x, folk[post].z, 1.2), post).toBe(true);
+    }
+  });
+
+  it('hides every decoration somewhere you can walk to, in a new spot for each player', () => {
+    const spots = new Set<string>();
+    for (let luck = 1; luck <= 25; luck++) {
+      const hidden = hidingPlaces(land, doors, folk, place, luck);
+      expect(hidden.map((h) => h.find.id).sort()).toEqual(findsFor(place).map((f) => f.id).sort());
+      for (const { x, z, find } of hidden) {
+        expect(near(x, z, 1.4), `${find.id} with luck ${luck}`).toBe(true);
+        for (const door of doors) expect(Math.hypot(door.at.x - x, door.at.z - z), `${find.id} beside ${door.id}`).toBeGreaterThan(door.reach);
+        spots.add(`${x.toFixed(1)},${z.toFixed(1)}`);
+      }
+      expect(hidingPlaces(land, doors, folk, place, luck)).toEqual(hidden);
+    }
+    expect(spots.size).toBeGreaterThan(60);
+  });
+
+  it('lets you walk the whole jetty but not off it', () => {
+    const { jetty } = land;
+    for (let z = 0; z < jetty.long - 0.3; z += 0.2) {
+      const { x, z: deep } = outside(jetty, 0, z);
+      expect(land.stand(x, deep), `blocked ${z} m along`).toBe(true);
+      const next = outside(jetty, 0, z + 0.1);
+      expect(Math.abs(land.ground(next.x, next.z) - land.ground(x, deep))).toBeLessThan(0.45);
+    }
+    for (const [x, z] of [[0, jetty.long + 1], [2, jetty.long - 2], [-2, jetty.long - 2]] as const) {
+      const off = outside(jetty, x, z);
+      expect(land.stand(off.x, off.z)).toBe(false);
+    }
+  });
+
+  it('lets you cross the pond on the stones but not swim in it', () => {
+    for (let z = -POND_SIZE - 0.5; z <= POND_SIZE + 0.5; z += 0.2) {
+      const { x, z: at } = outside(land.pond, 0, z);
+      expect(land.stand(x, at), `blocked at ${z}`).toBe(true);
+    }
+    for (const side of [-1.5, 1.5]) {
+      const { x, z } = outside(land.pond, side, 0);
+      expect(land.stand(x, z)).toBe(false);
+    }
+  });
+
+  it('stays inside the area other players can stand in', () => {
+    for (let at = -EDGE; at <= EDGE; at += 0.5) for (const [x, z] of [[at, EDGE - 1], [at, 1 - EDGE], [EDGE - 1, at], [1 - EDGE, at]] as const) expect(land.shoreline(x, z), `${x}, ${z}`).toBeLessThan(0);
+  });
+
+  it('keeps swimmers in the water and people out of the sea and the houses', () => {
+    if (games.includes('dive')) {
+      const { x, z } = subSpot(land);
+      expect(land.height(x, z)).toBeLessThan(-1);
+    }
+    expect(games.includes('dash')).toBe(land.plan.ride !== undefined);
+    if (land.plan.ride) expect(land.height(...land.plan.ride.swim)).toBeLessThan(-0.6);
+    expect(land.stand(EDGE, EDGE)).toBe(false);
+    for (const { x, z } of land.houses) expect(land.stand(x, z)).toBe(false);
+  });
+});
+
+describe('inside the houses', () => {
+  it.each<[string, Indoors]>([...HOUSE_IDS.map((id): [string, Indoors] => [id, INDOORS[id]]), ['cottage with a chest', TREASURE_ROOM]])('%s has room to walk to everything', (_, indoors) => {
     const { stand } = floorOf(indoors);
     const step = doorstep(indoors);
     expect(stand(step.x, step.z + 1.15)).toBe(true);

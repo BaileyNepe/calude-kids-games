@@ -13,8 +13,10 @@ import { makeLighthouse } from '../../island/buildings';
 import type { Theme } from '../../island/themes';
 import { makeWater } from '../../island/water';
 import { CHALLENGE_LENGTH, challengeQuestion, passed, score, toPractise, type Mark } from '../../maths/challenge';
+import { storyFor } from '../../maths/story';
 import type { Question } from '../../maths/types';
 import type { Cat as CatCard } from '../../save/cats';
+import { islandFor } from '../../save/islands';
 import type { SaveBox } from '../../save/save';
 
 export interface ChallengeView {
@@ -112,7 +114,7 @@ export class Challenge implements World {
     this.person = new Person(look);
     this.person.object.position.set(1.9, 0.08, 2.9);
     this.person.object.rotation.y = -0.25;
-    this.cat = new Cat(buddy.look, buddy.id);
+    this.cat = new Cat(buddy.look, buddy.id, buddy.outfit);
     this.cat.object.position.set(-2.05, 0.05, 2.75);
     this.cat.object.rotation.y = 0.35;
     this.cat.play('sit');
@@ -120,7 +122,8 @@ export class Challenge implements World {
   }
 
   private ask(marks: readonly Mark[]): Question {
-    return challengeQuestion(this.save.get().learner, marks, Date.now());
+    const { learner, level } = this.save.get();
+    return challengeQuestion(learner, { topics: islandFor(level).topics, story: storyFor(level) }, marks, Date.now());
   }
 
   answered(correct: boolean): void {

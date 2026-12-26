@@ -1,13 +1,14 @@
 import { add, compare, decimal, fraction, num, parse, rat, same, sub, type Rat } from './rational';
 import { skillById } from './skills';
+import { PLAIN_STORY, type Story } from './story';
 import type { Choice, Level, Question, Reply, Verdict } from './types';
 
 export const NOT_YET = 'That is not it yet.';
 
 type NumberQuestion = Extract<Question, { kind: 'number' }>;
 
-export function makeQuestion(skill: string, level: Level, rng: () => number = Math.random): Question {
-  return { ...skillById(skill).make(level, rng), skill, level };
+export function makeQuestion(skill: string, level: Level, rng: () => number = Math.random, story: Story = PLAIN_STORY): Question {
+  return { ...skillById(skill).make(level, rng, story), skill, level };
 }
 
 export function show(q: NumberQuestion, value: Rat): string {

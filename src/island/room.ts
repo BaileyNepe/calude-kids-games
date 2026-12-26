@@ -9,11 +9,12 @@ import { daylight } from '../engine/light';
 import { clamp, damp, makeRng, range } from '../engine/math';
 import type { Stage } from '../engine/stage';
 import type { Cat as CatCard } from '../save/cats';
-import { DEEP, DOOR_REACH, doorstep, floorOf, INDOORS, WIDE, type Indoors } from './indoors';
+import type { Way } from './doors';
+import { DEEP, DOOR_REACH, doorstep, floorOf, INDOORS, TREASURE_ROOM, WIDE, type Indoors } from './indoors';
 import type { House } from './land';
 import { Stroller } from './stroller';
 import type { Theme } from './themes';
-import { Walk, type Way } from './walk';
+import { Walk } from './walk';
 
 const [SIDE, BACK] = [WIDE / 2, DEEP / 2];
 const PIECES = { plain: ['Wall_Plaster_Straight'], window: ['Wall_Plaster_Window_Wide_Round', 'Window_Wide_Round1'], door: ['Wall_Plaster_Door_Round', 'DoorFrame_Round_WoodDark'] };
@@ -115,8 +116,9 @@ export class Room extends Walk {
     theme: Theme,
     level: number,
     readonly house: House,
+    brewing: boolean,
   ) {
-    const indoors = INDOORS[house];
+    const indoors = house === 'cottage' && !brewing ? TREASURE_ROOM : INDOORS[house];
     const step = doorstep(indoors);
     const { main } = indoors;
     const [tx, ty, tz, radius] = main.touch;
@@ -133,7 +135,7 @@ export class Room extends Walk {
     this.light = daylight(this.scene, stage.renderer, 9, theme);
     this.light.sun.position.set(5, 14, 11);
     this.scene.add(shell(house, indoors), trim(), assemble(indoors.things), makeRug(indoors.rug, theme.blossom), meadow(theme));
-    if (house === 'cottage') this.addBrew(indoors.main);
+    if (indoors.main.id === 'potion') this.addBrew(indoors.main);
     if (house === 'dressing') this.addModels(indoors, look, level);
 
     const [buddy, ...rest] = cats;

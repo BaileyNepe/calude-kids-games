@@ -9,11 +9,11 @@ import { shared } from '../../engine/shared';
 import { sound } from '../../engine/sound';
 import { disposeScene, type World } from '../../engine/stage';
 import { erase, writing } from '../../engine/writing';
-import { nextSkill, pitch, topicsOn } from '../../maths/learner';
-import { makeQuestion } from '../../maths/questions';
+import { pitch, topicsOn } from '../../maths/learner';
 import { add, num, rat, sub, type Rat } from '../../maths/rational';
 import type { Question } from '../../maths/types';
 import type { Cat as CatCard } from '../../save/cats';
+import { askAbout, nextTopic } from '../../save/ask';
 import type { SaveBox } from '../../save/save';
 import { BREW, judgeLineUp, judgeMix, judgePour, makeLineUp, makeMix, makePour, SHADES, STEP_SKILLS, type Line, type Mix, type Pour, type Recipe } from './recipes';
 
@@ -208,7 +208,7 @@ export class Potion implements World {
     this.light.shadow.radius = 5;
     this.scene.add(this.light, backdrop(), skyWindow(), room(), this.sparks.object);
 
-    this.cat = new Cat(buddy.look, buddy.id);
+    this.cat = new Cat(buddy.look, buddy.id, buddy.outfit);
     this.cat.object.position.set(CAT_AT.x, CAT_AT.y, 0.2);
     this.cat.object.scale.setScalar(3);
     this.cat.object.rotation.y = 0.45;
@@ -277,13 +277,13 @@ export class Potion implements World {
     this.marks.length = 0;
     const spells = topicsOn(learner, ['detective', 'expressions', 'equations', 'sequences', 'operations', 'fraction-of']);
     if (kind === 'spell' || !topicsOn(learner, STEP_SKILLS[kind]).length) {
-      const skill = nextSkill(learner, Date.now(), Math.random, kind === 'spell' && spells.length ? spells : topicsOn(learner), this.lastSkill);
+      const skill = nextTopic(this.save.get(), kind === 'spell' && spells.length ? spells : topicsOn(learner), this.lastSkill);
       this.lastSkill = skill;
-      this.view.patch({ ...blank, recipe: null, drops: [], question: makeQuestion(skill, pitch(learner, skill)) });
+      this.view.patch({ ...blank, recipe: null, drops: [], question: askAbout(this.save.get(), skill) });
       this.jar.visible = false;
       return;
     }
-    const skill = nextSkill(learner, Date.now(), Math.random, STEP_SKILLS[kind], this.lastSkill);
+    const skill = nextTopic(this.save.get(), STEP_SKILLS[kind], this.lastSkill);
     this.lastSkill = skill;
     const level = pitch(learner, skill);
     const recipe = kind === 'pour' ? makePour(skill as Pour['skill'], level, Math.random) : kind === 'mix' ? makeMix(skill as Mix['skill'], level, Math.random) : makeLineUp(skill as Line['skill'], level, Math.random);

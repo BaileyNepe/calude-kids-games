@@ -13,10 +13,10 @@ import { Particles } from '../../engine/particles';
 import { sound } from '../../engine/sound';
 import { disposeScene, type Stage, type World } from '../../engine/stage';
 import { erase, writing } from '../../engine/writing';
-import { nextSkill, pitch, topicsOn } from '../../maths/learner';
-import { makeQuestion } from '../../maths/questions';
+import { topicsOn } from '../../maths/learner';
 import type { Choice, Question } from '../../maths/types';
 import type { Cat as CatCard } from '../../save/cats';
+import { askAbout, nextTopic } from '../../save/ask';
 import type { SaveBox } from '../../save/save';
 import type { Theme } from '../../island/themes';
 import { FIRST_ROW, gateCoins, GATES, gatesFor, LANES, makeRun, nearest, ROW_GAP, steer, type Lane } from './rules';
@@ -129,7 +129,7 @@ export class Dash implements World {
 
     this.rider = new Person(look);
     this.rider.play('drive', 0);
-    this.cat = new Cat(buddy.look, buddy.id);
+    this.cat = new Cat(buddy.look, buddy.id, buddy.outfit);
     this.cat.play('sit');
     this.dolphin.object.rotation.y = Math.PI;
     this.rider.object.rotation.y = Math.PI;
@@ -253,10 +253,10 @@ export class Dash implements World {
   }
 
   private ask(): void {
-    const { learner } = this.save.get();
-    const skill = nextSkill(learner, Date.now(), Math.random, topicsOn(learner), this.lastSkill);
+    const save = this.save.get();
+    const skill = nextTopic(save, topicsOn(save.learner), this.lastSkill);
     this.lastSkill = skill;
-    const question = makeQuestion(skill, pitch(learner, skill));
+    const question = askAbout(save, skill);
     const gates = gatesFor(question, Math.random);
     this.clock = 0;
     if (!gates) {

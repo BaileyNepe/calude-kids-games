@@ -20,7 +20,7 @@ export class Stroller {
     private readonly slot: number | null,
     private readonly bed: { y: number; turn: number } | null = null,
   ) {
-    this.cat = new Cat(card.look, card.id);
+    this.cat = new Cat(card.look, card.id, card.outfit);
     this.cat.object.scale.setScalar(1.05);
     this.at = new THREE.Vector3(x, bed?.y ?? floor.height(x, z), z);
     this.turn = bed?.turn ?? 0;

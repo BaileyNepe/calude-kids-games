@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { Cell } from '../engine/cell';
 import { sound } from '../engine/sound';
 import type { World } from '../engine/stage';
-import { nextSkill, pitch, topicsOn } from '../maths/learner';
-import { makeQuestion } from '../maths/questions';
+import { pitch, topicsOn } from '../maths/learner';
 import type { Level, Question } from '../maths/types';
+import { askAbout, nextTopic } from '../save/ask';
 import type { SaveBox } from '../save/save';
 
 export interface Puzzle {
@@ -61,11 +61,11 @@ export abstract class Rounds<P extends Puzzle> implements World {
   protected begin(round: number): void {
     const { learner } = this.save.get();
     const open = topicsOn(learner, this.skills);
-    const skill = nextSkill(learner, Date.now(), Math.random, open.length ? open : topicsOn(learner), this.lastSkill);
+    const skill = nextTopic(this.save.get(), open.length ? open : topicsOn(learner), this.lastSkill);
     this.lastSkill = skill;
     const level = pitch(learner, skill);
     const puzzle = open.length ? this.make(skill, level, Math.random) : null;
-    this.view.patch({ phase: 'work', round, puzzle, question: puzzle ? null : makeQuestion(skill, level), misses: 0, hinted: false, message: '', right: null });
+    this.view.patch({ phase: 'work', round, puzzle, question: puzzle ? null : askAbout(this.save.get(), skill), misses: 0, hinted: false, message: '', right: null });
     this.show(puzzle);
   }
 

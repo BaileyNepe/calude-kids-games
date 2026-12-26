@@ -155,7 +155,7 @@ export class Stones extends Rounds<Trail> {
     this.light = daylight(this.scene, stage.renderer, 9, theme);
     this.scene.add(banks(theme), lilies(), makeWater(theme, 1.3), this.sparks.object);
     this.person = new Person(look);
-    this.cat = new Cat(buddy.look, buddy.id);
+    this.cat = new Cat(buddy.look, buddy.id, buddy.outfit);
     this.scene.add(this.person.object, this.cat.object);
     this.place(0, GAP, null);
     this.begin(0);

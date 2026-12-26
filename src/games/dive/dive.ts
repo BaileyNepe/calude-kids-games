@@ -12,11 +12,11 @@ import { Particles } from '../../engine/particles';
 import { sound } from '../../engine/sound';
 import { disposeScene, type Stage, type World } from '../../engine/stage';
 import { erase, writing } from '../../engine/writing';
-import { nextSkill, pitch, topicsOn } from '../../maths/learner';
-import { makeQuestion } from '../../maths/questions';
+import { pitch, topicsOn } from '../../maths/learner';
 import type { Question } from '../../maths/types';
 import type { Cat as CatCard } from '../../save/cats';
 import { themeFor } from '../../island/themes';
+import { askAbout, nextTopic } from '../../save/ask';
 import type { SaveBox } from '../../save/save';
 import { DEPTH_SKILLS, glowMission, judge, makeMission, markFor, type DepthSkill, type Mission } from './missions';
 import { DEEP, Reef, rockAt } from './reef';
@@ -99,7 +99,7 @@ export class Dive implements World {
     this.scene.fog = new THREE.FogExp2(0x4fc8e8, 0.021);
     this.scene.background = new THREE.Color();
 
-    this.cat = new Cat(buddy.look, buddy.id);
+    this.cat = new Cat(buddy.look, buddy.id, buddy.outfit);
     this.cat.object.scale.setScalar(1.35);
     this.cat.play('sit');
     this.bubble = new THREE.Mesh(
@@ -147,7 +147,7 @@ export class Dive implements World {
     this.glow = topicsOn(learner, DEPTH_SKILLS).length === 0;
     if (this.glow) this.mission = glowMission(Math.random);
     else {
-      const skill = nextSkill(learner, Date.now(), Math.random, DEPTH_SKILLS, this.lastSkill) as DepthSkill;
+      const skill = nextTopic(this.save.get(), DEPTH_SKILLS, this.lastSkill) as DepthSkill;
       this.lastSkill = skill;
       this.mission = makeMission(skill, pitch(learner, skill), Math.random);
     }
@@ -251,8 +251,7 @@ export class Dive implements World {
     const { learner } = this.save.get();
     const open = topicsOn(learner);
     const puzzles = open.length > 1 ? open.filter((id) => id !== 'estimate') : open;
-    const skill = nextSkill(learner, Date.now(), Math.random, puzzles, this.lastSkill);
-    this.view.patch({ phase: 'locked', question: makeQuestion(skill, pitch(learner, skill)) });
+    this.view.patch({ phase: 'locked', question: askAbout(this.save.get(), nextTopic(this.save.get(), puzzles, this.lastSkill)) });
   }
 
   unlocked(clean: boolean): void {

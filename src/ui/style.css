@@ -1,3 +1,10 @@
+@font-face {
+  font-family: 'Londrina Solid';
+  font-weight: 400;
+  src: url('@fontsource/andika/files/andika-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+D7;
+}
+
 :root {
   --ink: #2b2350;
   --soft: #5d5580;
@@ -178,10 +185,25 @@
 .dial > span { font-weight: 700; }
 .dial > div { display: flex; align-items: center; gap: 8px; }
 .dial button { width: 62px; height: 58px; border: 0; border-radius: 18px; background: var(--sky); font: 700 32px/1 var(--body) !important; color: var(--ink); }
+.dial.steps button { font-size: 25px !important; }
 .dial button:active:not(:disabled) { background: var(--line); }
 .dial button:disabled { color: #a9b4c8; }
 .dial output { min-width: 62px; padding: 5px 8px 8px; border-radius: 18px; border: 4px solid #8a6fd8; font: 400 36px/1 var(--title); text-align: center; }
 .dial.coral output { border-color: #ff7f7a; }
+.dial.pink output { border-color: #ff6fb0; }
+.dial.mint output { border-color: #35c4a4; }
+.dial.lemon output { border-color: #f2bd17; }
+.planks { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.planks button { min-width: 104px; min-height: 64px; padding: 4px 16px 8px; border: 0; border-radius: 16px; background: var(--tint); box-shadow: 0 6px 0 color-mix(in srgb, var(--tint), #2b2350 28%); font: 400 32px/1 var(--title) !important; color: var(--ink); }
+.planks button[aria-pressed='true'], .blocks button[aria-pressed='true'] { outline: 5px solid #fff; outline-offset: -1px; translate: 0 -8px; }
+.planks button:active:not(:disabled), .blocks button:active:not(:disabled) { translate: 0 3px; }
+.blocks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.blocks button { display: grid; place-items: center; width: 122px; height: 98px; padding: 4px; border: 0; border-radius: 18px; background: #fff3d2; box-shadow: 0 6px 0 #dba84e; color: var(--ink); }
+.blocks button[aria-pressed='true'] { background: var(--sun); box-shadow: 0 6px 0 var(--sun-edge); }
+.blocks button:disabled { opacity: 0.6; }
+.blocks svg { width: 100%; height: 100%; }
+.blocks b { font: 400 29px/1.1 var(--title); text-align: center; }
+.shelf.weights button { font: 400 34px/1 var(--title) !important; background: #ffd76a; box-shadow: 0 5px 0 #d79f1f; color: var(--ink); }
 .shelf { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .shelf button { display: grid; place-items: center; min-width: 88px; height: 86px; padding: 6px 10px; border: 0; border-radius: 22px; background: #fff; box-shadow: 0 5px 0 #a9cbe4; }
 .shelf button:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 #a9cbe4; }
@@ -299,6 +321,31 @@
 .clothes footer p { font-size: 16px; line-height: 1.35; }
 .clothes footer b { display: block; font: 400 23px/1.15 var(--title); }
 .rack .shut img { opacity: 0.5; }
+.found { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 10px); translate: -50% 0; width: min(480px, calc(100vw - 28px)); display: grid; gap: 8px; text-align: center; animation: arrive 0.3s 0.5s both cubic-bezier(0.2, 1.3, 0.5, 1); }
+.found footer { justify-content: center; margin-top: 8px; }
+.dress-up { display: grid; grid-template-columns: 250px 1fr; gap: 22px; align-items: start; }
+.model { position: sticky; top: 64px; display: grid; gap: 10px; padding: 10px 12px 14px; border-radius: 22px; background: #def7f4; }
+.model img, .model .blank { width: 100%; aspect-ratio: 1; }
+.model b { font: 400 26px/1.1 var(--title); text-align: center; }
+.model .round:disabled { opacity: 0.4; }
+.choose { display: grid; gap: 14px; min-width: 0; }
+.finds { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 10px; }
+.finds > * { display: grid; justify-items: center; align-content: start; gap: 2px; min-height: 134px; padding: 8px 6px 10px; border: 0; border-radius: 18px; background: var(--sky); font-size: 15px; line-height: 1.2; text-align: center; }
+.finds img, .finds .blank, .finds .bare { width: 88px; height: 88px; }
+.finds .bare { display: grid; place-items: center; color: #8a93ab; font: 400 46px/1 var(--title); }
+.finds .bare .icon { width: 38px; height: 38px; }
+.finds [aria-pressed='true'] { box-shadow: inset 0 0 0 4px var(--ink); font-weight: 700; }
+.finds .unseen { background: #f1f5f9; color: var(--soft); }
+.finds .unseen .icon { width: 17px; height: 17px; margin-right: 3px; vertical-align: -3px; }
+.dev-tools { position: fixed; z-index: 60; right: 12px; top: 12px; width: 320px; max-height: calc(100vh - 24px); overflow: auto; display: grid; gap: 10px; padding: 14px; border-radius: 12px; background: #1f1a35; color: #f5f2ff; font-size: 14px; line-height: 1.4; pointer-events: auto; }
+.dev-tools > * { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dev-tools header { justify-content: space-between; }
+.dev-tools span { margin-right: auto; }
+.dev-tools button { min-height: 30px; padding: 2px 10px 3px; border: 0; border-radius: 7px; background: #45d3cb; color: #1f1a35 !important; font-weight: 700 !important; }
+.dev-tools button:disabled { opacity: 0.4; }
+.dev-tools button[aria-pressed='true'] { background: var(--sun); }
+.dev-tools output { min-width: 24px; text-align: center; font-weight: 700; }
+.dev-answer { position: absolute; left: 50%; top: 0; translate: -50% 0; z-index: 60; padding: 2px 10px 3px !important; border-radius: 0 0 9px 9px; background: #17132b; color: #ffe27a; font: 700 13px/1.3 var(--body); white-space: nowrap; pointer-events: none; }
 .spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 #ui .card footer.spread { justify-content: space-between; }
 .ages.with-auto { grid-template-columns: repeat(6, 1fr); }
@@ -330,7 +377,7 @@
 .places em { position: absolute; top: 6px; left: 6px; padding: 1px 8px; border-radius: 9px; background: var(--sun); font: 700 13px/1.4 var(--body); }
 .places .locked .scene { opacity: 0.45; }
 .places .padlock { position: absolute; top: 24px; left: 50%; translate: -50% 0; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #fff; }
-.scene { display: block; width: 100%; aspect-ratio: 5 / 3; }
+.scene { display: block; width: 100%; aspect-ratio: 5 / 4; }
 .next-place { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .next-place .xp-bar { flex: 0 0 240px; }
 .opened { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: center; padding: 12px; border-radius: 20px; background: var(--sky); }
@@ -412,6 +459,10 @@ details p { font-size: 16px; }
   .order { top: calc(var(--safe-t) + 62px); width: min(620px, calc(100vw - 32px)); }
 }
 
+@media (min-width: 641px) and (max-width: 860px) and (orientation: portrait) {
+  .blocks { grid-template-columns: repeat(3, 1fr); }
+}
+
 @media (max-width: 920px) and (orientation: portrait) {
   .side-panel { right: 50%; top: auto; bottom: var(--safe-b); translate: 50% 0; width: min(560px, calc(100vw - 32px)); max-height: 58vh; }
   .side-panel.clothes { height: 58vh; width: min(680px, calc(100vw - 32px)); }
@@ -425,6 +476,8 @@ details p { font-size: 16px; }
   .keypad button { height: 48px; }
   .strands { columns: 1; }
   .places { grid-template-columns: repeat(2, 1fr); }
+  .dress-up { grid-template-columns: 1fr; }
+  .model { position: static; grid-template-columns: 130px 1fr; align-items: center; }
   .cat-note { display: grid; gap: 10px; }
   .harbour .top-bar { flex-wrap: wrap; row-gap: 10px; }
   .here span { display: none; }
@@ -441,11 +494,19 @@ details p { font-size: 16px; }
   .dials { gap: 8px; }
   .dial { padding: 8px 8px 12px; }
   .dial button { width: 48px; }
+  .dial.steps button { width: 46px; font-size: 20px !important; }
+  .dials:has(.dial:nth-child(3)) .dial > div { display: grid; grid-template-columns: 1fr 1fr; }
+  .dials:has(.dial:nth-child(3)) output { grid-area: 1 / 1 / 2 / 3; justify-self: center; }
   .dial output { min-width: 54px; font-size: 30px; }
   .shelf { gap: 8px; }
   .shelf button { min-width: 74px; height: 72px; padding: 4px 6px; }
   .shelf .coin-face { width: 56px; height: 56px; }
   .shelf .note-face { width: 78px; height: 50px; }
+  .planks { gap: 8px; }
+  .planks button { min-width: 84px; min-height: 54px; padding-inline: 10px; font-size: 26px !important; }
+  .blocks { grid-template-columns: repeat(3, 1fr); gap: 10px 8px; }
+  .blocks button { width: 108px; height: 80px; }
+  .blocks b { font-size: 24px; }
   .jugs button { width: 80px; }
   .tiles { gap: 4px; }
   .tile { min-width: 60px; font-size: 19px !important; padding: 6px; }
@@ -571,11 +632,27 @@ details p { font-size: 16px; }
   .dial > div { gap: 5px; }
   .dial { padding: 5px 8px 8px; gap: 3px; border-radius: 18px; }
   .dial button { width: 38px; height: 42px; border-radius: 13px; font-size: 25px !important; }
+  .dial.steps button { font-size: 17px !important; }
   .dial output { min-width: 46px; padding: 3px 5px 5px; font-size: 26px; }
   .shelf { gap: 6px; }
   .shelf button { min-width: 54px; height: 54px; padding: 3px 5px; border-radius: 16px; }
   .shelf .coin-face { width: 42px; height: 42px; }
   .shelf .note-face { width: 60px; height: 40px; }
+  .shelf.weights button { font-size: 26px !important; }
+  .planks { gap: 8px; }
+  .planks button { min-width: 70px; min-height: 46px; padding: 2px 10px 5px; font-size: 24px !important; }
+  .blocks { grid-template-columns: repeat(3, 1fr); gap: 9px 8px; }
+  .blocks button { width: 100px; height: 66px; border-radius: 14px; }
+  .blocks b { font-size: 21px; }
+}
+
+@media (max-width: 760px) and (max-height: 520px) and (orientation: landscape) {
+  .pad.town { grid-template: repeat(3, 40px) / repeat(3, 40px); }
+  .planks { gap: 7px; }
+  .planks button { min-width: 62px; padding-inline: 6px; font-size: 20px !important; }
+  .dials:has(.dial:nth-child(3)) .dial { grid-template-columns: 1fr 1fr; align-items: center; gap: 5px; }
+  .dials:has(.dial:nth-child(3)) .dial > div { display: contents; }
+  .dials:has(.dial:nth-child(3)) output { grid-area: 1 / 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {

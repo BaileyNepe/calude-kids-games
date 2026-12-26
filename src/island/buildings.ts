@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { assemble, type Dyes, type Placement } from '../art/places';
-import { COTTAGE, height, HOUSES, JETTY, LIGHTHOUSE, STALLS, type Box } from './land';
+import { JETTY, outside, type House, type Land, type Pose } from './land';
 
 const WALL_TOP = 3;
 
@@ -40,13 +40,13 @@ function house(deep: 4 | 6, dye: Dyes, door: number): Placement[] {
   return list;
 }
 
-function stand(group: THREE.Group, box: Box): THREE.Group {
-  group.position.set(box.x, height(box.x, box.z) - 0.06, box.z);
-  group.rotation.y = box.turn;
-  return group;
+export function stand<T extends THREE.Object3D>(object: T, land: Land, at: Pose): T {
+  object.position.set(at.x, land.height(at.x, at.z) - 0.06, at.z);
+  object.rotation.y = at.turn;
+  return object;
 }
 
-export function makeCottage(): THREE.Group {
+function cottage(): THREE.Group {
   const dye: Dyes = { roof: 0xa77bf0, wall: 0xffeef6, wood: 0xffe9da };
   const pots: Placement[] = [
     { name: 'Prop_Vine1', x: -0.95, y: 2.9, z: 2.13, size: 0.8 },
@@ -64,35 +64,40 @@ export function makeCottage(): THREE.Group {
     { name: 'Book_Stack_2', x: 2.78, y: 0.72, z: 0.9, size: 1.3 },
     { name: 'Bucket_Wooden_1', x: -2.2, z: 3.1 },
   ];
-  return stand(assemble([...house(4, dye, 0xff9ccb), ...pots]), HOUSES[0]!);
+  return assemble([...house(4, dye, 0xff9ccb), ...pots]);
 }
 
-export function makeVillage(): THREE.Group {
+const HOMES: Record<House, () => THREE.Group> = {
+  cottage,
+  cathouse: () => assemble([...house(6, { roof: 0xff7f7a, wall: 0xfff6df, wood: 0xffeedd }, 0x7fdcd6), { name: 'Prop_Vine2', x: 0.2, y: 3, z: 3.13, size: 0.8 }, { name: 'Bench', x: 1.1, z: 3.7, size: 0.7 }]),
+  dressing: () => assemble([...house(4, { roof: 0x2fc4bd, wall: 0xfff0c9, wood: 0xffeedd }, 0xffcf55), { name: 'Prop_Vine1', x: 2.13, y: 2.8, z: -0.6, turn: Math.PI / 2, size: 0.9 }, { name: 'Barrel_Apples', x: 1.9, z: 2.7 }, { name: 'FarmCrate_Carrot', x: 0.9, z: 2.75, turn: 0.2 }]),
+};
+
+export function makeHouses(land: Land): THREE.Group {
   const all = new THREE.Group();
-  const [, second, third] = HOUSES;
+  for (const home of land.houses) all.add(stand(HOMES[home.id](), land, home));
+  return all;
+}
+
+export function makeStalls(land: Land): THREE.Group {
+  const all = new THREE.Group();
+  const [first, second] = land.stalls;
+  if (!first || !second) return all;
   all.add(
-    stand(assemble([...house(6, { roof: 0xff7f7a, wall: 0xfff6df, wood: 0xffeedd }, 0x7fdcd6), { name: 'Prop_Vine2', x: 0.2, y: 3, z: 3.13, size: 0.8 }, { name: 'Bench', x: 1.1, z: 3.7, size: 0.7 }]), second!),
-    stand(assemble([...house(4, { roof: 0x2fc4bd, wall: 0xfff0c9, wood: 0xffeedd }, 0xffcf55), { name: 'Prop_Vine1', x: 2.13, y: 2.8, z: -0.6, turn: Math.PI / 2, size: 0.9 }, { name: 'Barrel_Apples', x: 1.9, z: 2.7 }, { name: 'FarmCrate_Carrot', x: 0.9, z: 2.75, turn: 0.2 }]), third!),
-    stand(
-      assemble([
-        { name: 'Stall_Empty', dye: { cloth: 0xff8fbf } },
-        { name: 'FarmCrate_Apple', x: -0.45, y: 0.95, z: 0.12, size: 0.9 },
-        { name: 'FarmCrate_Carrot', x: 0.42, y: 0.95, z: 0.12, size: 0.9 },
-        { name: 'Barrel_Apples', x: 1.35, z: 0.1, size: 0.9 },
-      ]),
-      STALLS[0]!,
-    ),
-    stand(
-      assemble([
-        { name: 'Stall_Empty', dye: { cloth: 0x5fd8d2 } },
-        { name: 'Vase_2', x: -0.6, y: 0.95, size: 0.6 },
-        { name: 'Vase_4', x: -0.05, y: 0.95, size: 0.9, dye: { paint: 0xffc6e0 } },
-        { name: 'Bottle_1', x: 0.3, y: 0.95, size: 1.2 },
-        { name: 'Vase_4', x: 0.62, y: 0.95, size: 0.8, dye: { paint: 0xd8c0ff } },
-        { name: 'Crate_Wooden', x: -1.4, z: 0.1, size: 0.8, turn: 0.4 },
-      ]),
-      STALLS[1]!,
-    ),
+    stand(assemble([
+      { name: 'Stall_Empty', dye: { cloth: 0xff8fbf } },
+      { name: 'FarmCrate_Apple', x: -0.45, y: 0.95, z: 0.12, size: 0.9 },
+      { name: 'FarmCrate_Carrot', x: 0.42, y: 0.95, z: 0.12, size: 0.9 },
+      { name: 'Barrel_Apples', x: 1.35, z: 0.1, size: 0.9 },
+    ]), land, first),
+    stand(assemble([
+      { name: 'Stall_Empty', dye: { cloth: 0x5fd8d2 } },
+      { name: 'Vase_2', x: -0.6, y: 0.95, size: 0.6 },
+      { name: 'Vase_4', x: -0.05, y: 0.95, size: 0.9, dye: { paint: 0xffc6e0 } },
+      { name: 'Bottle_1', x: 0.3, y: 0.95, size: 1.2 },
+      { name: 'Vase_4', x: 0.62, y: 0.95, size: 0.8, dye: { paint: 0xd8c0ff } },
+      { name: 'Crate_Wooden', x: -1.4, z: 0.1, size: 0.8, turn: 0.4 },
+    ]), land, second),
   );
   return all;
 }
@@ -122,28 +127,27 @@ export function makeLighthouse(): { object: THREE.Group; lamp: THREE.Mesh<THREE.
   lamp.position.y = 8.55;
   const top = assemble([{ name: 'Roof_Tower_RoundTiles', y: 9.25, size: 0.42, dye: { roof: 0xff6f8f } }, { name: 'DoorFrame_Round_WoodDark', y: -0.02, z: 1.66, size: 0.82 }, { name: 'Door_1_Round', x: -0.42, y: -0.02, z: 1.76, size: 0.82, dye: { wood: 0x8fd8ff }, lift: 3.2 }]);
   object.add(body, lamp, top);
-  object.position.set(LIGHTHOUSE.x, height(LIGHTHOUSE.x, LIGHTHOUSE.z) - 0.08, LIGHTHOUSE.z);
-  object.rotation.y = LIGHTHOUSE.turn;
   return { object, lamp };
 }
 
-export function makeJetty(): THREE.Group {
+export function makeJetty({ jetty }: Land): THREE.Group {
   const planks: Placement[] = [];
   const dye: Dyes = { wood: 0xffe6cf };
-  const { x, from, to, top } = JETTY;
-  for (let z = from + 1; z < to + 0.5; z += 2) planks.push({ name: 'Floor_WoodLight', x, y: top, z, dye });
+  const { top, half } = JETTY;
+  const { long } = jetty;
+  for (let z = 1; z < long + 0.5; z += 2) planks.push({ name: 'Floor_WoodLight', y: top, z, dye });
   planks.push(
-    { name: 'Barrel', x: x - 0.62, y: top, z: 15.2, size: 0.8 },
-    { name: 'Crate_Wooden', x: x - 0.55, y: top, z: 16.1, size: 0.75, turn: 0.2 },
-    { name: 'Rope_1', x: x - 0.55, y: top + 0.62, z: 16.1, size: 0.8 },
-    { name: 'Bucket_Wooden_1', x: x + 0.7, y: top, z: 17.2, size: 0.9 },
-    { name: 'Chest_Wood', x: x - 0.55, y: top, z: 22.6, size: 0.62, turn: Math.PI / 2 },
+    { name: 'Barrel', x: -0.62, y: top, z: 3.8, size: 0.8 },
+    { name: 'Crate_Wooden', x: -0.55, y: top, z: 4.7, size: 0.75, turn: 0.2 },
+    { name: 'Rope_1', x: -0.55, y: top + 0.62, z: 4.7, size: 0.8 },
+    { name: 'Bucket_Wooden_1', x: 0.7, y: top, z: 5.8, size: 0.9 },
+    { name: 'Chest_Wood', x: -0.55, y: top, z: 11.2, size: 0.62, turn: Math.PI / 2 },
   );
   const group = assemble(planks);
   const wood = new THREE.MeshStandardMaterial({ color: 0xc88a55, roughness: 0.9 });
   const cap = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
   const spots: [number, number][] = [];
-  for (let z = from + 0.6; z <= to; z += 2.9) spots.push([x - 1.02, z], [x + 1.02, z]);
+  for (let z = 0.6; z <= long; z += 2.9) spots.push([-half, z], [half, z]);
   const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.15, 4, 10), wood, spots.length);
   const caps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 14, 10), cap, spots.length);
   const place = new THREE.Matrix4();
@@ -152,18 +156,20 @@ export function makeJetty(): THREE.Group {
     caps.setMatrixAt(i, place.makeTranslation(px, top + 0.68, pz));
   });
   posts.castShadow = posts.receiveShadow = caps.castShadow = true;
-  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, to - from), wood);
-  edge.position.set(x - 1, top - 0.09, (from + to) / 2);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, long), wood);
+  edge.position.set(-1, top - 0.09, long / 2);
   const other = edge.clone();
-  other.position.x = x + 1;
+  other.position.x = 1;
   const end = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 0.1), wood);
-  end.position.set(x, top - 0.09, to - 0.42);
+  end.position.set(0, top - 0.09, long - 0.42);
   group.add(posts, caps, edge, other, end);
+  group.position.set(jetty.x, 0, jetty.z);
+  group.rotation.y = jetty.turn;
   return group;
 }
 
-export const cauldronSpot = (): THREE.Vector3 => {
-  const [c, s] = [Math.cos(COTTAGE.turn), Math.sin(COTTAGE.turn)];
-  const [x, z] = [-2.95, 2.5];
-  return new THREE.Vector3(COTTAGE.x + x * c + z * s, height(COTTAGE.x, COTTAGE.z) + 0.85, COTTAGE.z - x * s + z * c);
-};
+export function cauldronSpot(land: Land): THREE.Vector3 {
+  const [home] = land.houses;
+  const { x, z } = outside(home!, -2.95, 2.5);
+  return new THREE.Vector3(x, land.height(home!.x, home!.z) + 0.85, z);
+}

@@ -10,11 +10,12 @@ import type { Strand } from '../maths/types';
 import { catsForLevel, collectionProgress, getCat, getLevel, levelProgress, LEVELS, RARITY_STYLE, type Cat } from '../save/cats';
 import { FIRST_CATS, type GameName, type Save } from '../save/save';
 import { lighthouseState, xpToOpen } from '../save/xp';
+import { DressUp } from './finds';
 import { Icon } from './icons';
 import { Button, Photo, Sheet, XpBar } from './parts';
 
 const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
-const AGAIN: Record<GameName, string> = { dive: 'Dive again', potion: 'Brew again', dash: 'Race again', stones: 'Hop again', market: 'Open the stall again', garden: 'Plant again' };
+const AGAIN: Record<GameName, string> = { dive: 'Dive again', potion: 'Brew again', dash: 'Race again', stones: 'Hop again', market: 'Open the stall again', garden: 'Plant again', post: 'Post again', bridge: 'Build again', rocket: 'Launch again', balance: 'Balance again', pyramid: 'Build again', factory: 'Pack again' };
 
 export function Loading({ done, failed, onRetry }: { done: number; failed: boolean; onRetry: () => void }): ReactNode {
   return (
@@ -124,7 +125,7 @@ export function PrizeScreen({ game, prize }: { game: Game; prize: Prize }): Reac
       <Earned save={save} xp={xp} />
       <footer>
         <Button onClick={() => void game.home(prize.game)}><Icon.home />Harbour</Button>
-        {state === 'ready' ? <Button tone="coral" big onClick={() => void game.home('lighthouse')}>To the lighthouse</Button> : <Button tone="coral" big onClick={() => void game.play(prize.game)}>{AGAIN[prize.game]}</Button>}
+        {state === 'ready' ? <Button tone="coral" big onClick={() => game.travel(save.level, 'lighthouse')}>To the lighthouse</Button> : <Button tone="coral" big onClick={() => void game.play(prize.game)}>{AGAIN[prize.game]}</Button>}
       </footer>
     </section>
   );
@@ -134,9 +135,11 @@ export function CatAlbum({ game }: { game: Game }): ReactNode {
   const save = useCell(game.save);
   const [page, setPage] = useState(save.place);
   const [open, setOpen] = useState<string | null>(save.buddy);
+  const [dressing, setDressing] = useState<string | null>(null);
   const { have, total } = collectionProgress(save.cats);
   const here = levelProgress(save.cats, page);
   const chosen = open ? getCat(open) : undefined;
+  if (dressing) return <DressUp game={game} first={dressing} onClose={() => setDressing(null)} />;
   const leave = (): void => (game.save.get().buddy === save.buddy ? game.open(null) : game.refresh());
   return (
     <Sheet title="Your cats" wide onClose={leave}>
@@ -150,7 +153,7 @@ export function CatAlbum({ game }: { game: Game }): ReactNode {
       <div className="album">
         {catsForLevel(page).map((c) => save.cats.includes(c.id) ? (
           <button key={c.id} type="button" className={`slot ${c.rarity}`} aria-pressed={open === c.id} onClick={() => setOpen(c.id)}>
-            <CatPicture game={game} cat={c} />
+            <CatPicture game={game} cat={game.withOutfit(c)} />
             <span>{c.name}</span>
             {save.buddy === c.id && <em>With you</em>}
           </button>
@@ -163,7 +166,10 @@ export function CatAlbum({ game }: { game: Game }): ReactNode {
       {chosen && save.cats.includes(chosen.id) && (
         <div className="cat-note">
           <div><b>{chosen.name}</b><span className="rarity" style={{ background: hex(RARITY_STYLE[chosen.rarity].colour) }}>{RARITY_STYLE[chosen.rarity].label}</span><p>{chosen.description}</p></div>
-          {save.buddy === chosen.id ? <span className="with-you">Walking with you</span> : <Button tone="sun" onClick={() => { game.save.change({ buddy: chosen.id }); }}>Walk with me</Button>}
+          <div className="actions">
+            {save.buddy === chosen.id ? <span className="with-you">Walking with you</span> : <Button tone="sun" onClick={() => { game.save.change({ buddy: chosen.id }); }}>Walk with me</Button>}
+            <Button tone="lilac" onClick={() => setDressing(chosen.id)}>Dress up</Button>
+          </div>
         </div>
       )}
     </Sheet>

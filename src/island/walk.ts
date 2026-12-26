@@ -10,24 +10,14 @@ import { sound } from '../engine/sound';
 import { disposeScene, type Stage, type World } from '../engine/stage';
 import type { Live, Watcher } from '../live/live';
 import type { Spot as Place } from '../live/protocol';
-import type { GameName } from '../save/save';
+import type { Outfit } from '../save/finds';
 import { Acting } from './acting';
+import type { Door, Way } from './doors';
 import { HEARING, type Local } from './folk';
-import type { Post } from './islanders';
-import type { Floor, House } from './land';
+import { tipsFor, type Post } from './islanders';
+import type { Floor, Start } from './land';
 import { Others } from './others';
 import type { Stroller } from './stroller';
-
-export type Door = GameName | House | 'shop' | 'album' | 'lighthouse' | 'out';
-
-export interface Way {
-  id: Door;
-  at: THREE.Vector3;
-  sign: THREE.Vector3;
-  reach: number;
-  within?: number;
-  touch?: THREE.Sphere;
-}
 
 export interface Friend {
   id: Post;
@@ -41,13 +31,8 @@ export interface WalkView {
   cat: string | null;
   owner: string | null;
   news: string | null;
-}
-
-export interface Start {
-  x: number;
-  z: number;
-  yaw: number;
-  facing: number;
+  cover: string | null;
+  prize: string | null;
 }
 
 const BELOW_BAR = 112;
@@ -55,10 +40,11 @@ const BELOW_BAR = 112;
 export abstract class Walk implements World {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(46, 1, 0.1, 900);
-  readonly view = new Cell<WalkView>({ near: null, friend: null, chat: null, cat: null, owner: null, news: null });
+  readonly view = new Cell<WalkView>({ near: null, friend: null, chat: null, cat: null, owner: null, news: null, cover: null, prize: null });
   readonly input: Input;
-  readonly signs: { id: Door; x: number; y: number; shown: boolean; edge: 'left' | 'right' | null }[];
+  readonly signs: { id: Door; x: number; y: number; shown: boolean; edge: 'left' | 'right' | null; far: number }[];
   onEnter: ((door: Door) => void) | null = null;
+  onFind: ((id: string) => void) | null = null;
   walked = 0;
   protected readonly player: Person;
   protected readonly at = new THREE.Vector3();
@@ -91,7 +77,7 @@ export abstract class Walk implements World {
     { x, z, yaw, facing }: Start,
   ) {
     this.input = new Input(stage.renderer.domElement);
-    this.signs = ways.map(({ id }) => ({ id, x: 0, y: 0, shown: false, edge: null }));
+    this.signs = ways.map(({ id }) => ({ id, x: 0, y: 0, shown: false, edge: null, far: 0 }));
     this.others = new Others(floor);
     this.player = new Person(look);
     this.acting = new Acting(this.player);
@@ -169,9 +155,44 @@ export abstract class Walk implements World {
     this.view.patch({ news });
   }
 
+  tips(post: Post): string[] {
+    return tipsFor(post, []);
+  }
+
+  protected searching(): { cover: string; open: () => void } | null {
+    return null;
+  }
+
+  search(): void {
+    const spot = this.searching();
+    if (!spot || !this.input.enabled) return;
+    this.input.enabled = false;
+    this.walkTo = null;
+    this.acting.stop();
+    spot.open();
+  }
+
+  protected show(id: string): void {
+    this.view.patch({ prize: id, cover: null });
+    this.onFind?.(id);
+  }
+
+  keepFound(): void {
+    this.input.enabled = true;
+    this.view.patch({ prize: null });
+  }
+
+  dress(id: string, outfit: Outfit): void {
+    for (const one of this.cats.filter(({ card }) => card.id === id)) {
+      one.cat.dress(outfit);
+      this.fuss(one);
+    }
+  }
+
   act(): void {
-    const { near, friend } = this.view.get();
+    const { near, friend, cover } = this.view.get();
     if (near) this.enter(near);
+    else if (cover) this.search();
     else if (friend) this.talk();
     else this.petNearest();
   }
@@ -335,7 +356,8 @@ export abstract class Walk implements World {
     const one = this.neighbour();
     const friend = one ? this.card(one) : null;
     const cat = pal?.card.id ?? null;
-    if (old.near !== near || old.cat !== cat || old.owner !== owner || old.friend?.id !== friend?.id) this.view.patch({ near, friend, cat, owner });
+    const cover = old.prize === null ? (this.searching()?.cover ?? null) : null;
+    if (old.near !== near || old.cat !== cat || old.owner !== owner || old.cover !== cover || old.friend?.id !== friend?.id) this.view.patch({ near, friend, cat, owner, cover });
   }
 
   private pinSigns(): void {
@@ -344,6 +366,7 @@ export abstract class Walk implements World {
       const sign = this.signs[i]!;
       const spot = way.sign.clone();
       const far = spot.distanceTo(this.camera.position);
+      sign.far = far;
       spot.project(this.camera);
       sign.x = ((spot.x + 1) / 2) * innerWidth;
       sign.y = Math.max(((1 - spot.y) / 2) * innerHeight, BELOW_BAR);

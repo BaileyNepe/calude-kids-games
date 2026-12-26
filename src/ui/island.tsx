@@ -1,31 +1,42 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useCell } from '../engine/cell';
 import type { Game } from '../game';
-import type { Door, Walk } from '../island/walk';
+import type { Door } from '../island/doors';
+import type { Walk } from '../island/walk';
 import { ACTS } from '../live/protocol';
 import { isFocused, topicsOn } from '../maths/learner';
 import { getCat } from '../save/cats';
 import { GAMES } from '../save/save';
 import { lighthouseState, xpToOpen } from '../save/xp';
+import { FoundCard } from './finds';
 import { Icon } from './icons';
+import { GAME_NAMES } from './names';
 import { Button, Stick } from './parts';
 import { Talking } from './talk';
 
 const PLACES: Record<Door, { name: string; go: string }> = {
-  dive: { name: 'Treasure Dive', go: 'Dive for treasure' },
-  potion: { name: 'Magic Potion', go: 'Brew a potion' },
-  dash: { name: 'Dolphin Dash', go: 'Ride a dolphin' },
-  stones: { name: 'Stepping Stones', go: 'Hop across' },
-  market: { name: 'Market Stall', go: 'Run the stall' },
-  garden: { name: 'Garden Builder', go: 'Plant a garden' },
+  dive: { name: GAME_NAMES.dive, go: 'Dive for treasure' },
+  potion: { name: GAME_NAMES.potion, go: 'Brew a potion' },
+  dash: { name: GAME_NAMES.dash, go: 'Ride a dolphin' },
+  stones: { name: GAME_NAMES.stones, go: 'Hop across' },
+  market: { name: GAME_NAMES.market, go: 'Run the stall' },
+  garden: { name: GAME_NAMES.garden, go: 'Plant a garden' },
+  post: { name: GAME_NAMES.post, go: 'Deliver the letters' },
+  bridge: { name: GAME_NAMES.bridge, go: 'Build a bridge' },
+  rocket: { name: GAME_NAMES.rocket, go: 'Launch a rocket' },
+  balance: { name: GAME_NAMES.balance, go: 'Balance the scales' },
+  pyramid: { name: GAME_NAMES.pyramid, go: 'Build a pyramid' },
+  factory: { name: GAME_NAMES.factory, go: 'Pack the sweets' },
   lighthouse: { name: 'Lighthouse', go: 'Look at the lighthouse' },
   shop: { name: 'Mirror', go: 'Try on clothes' },
-  cottage: { name: 'Potion cottage', go: 'Go inside' },
+  cottage: { name: 'Cottage', go: 'Go inside' },
   cathouse: { name: 'Cat house', go: 'Go inside' },
   dressing: { name: 'Dressing room', go: 'Go inside' },
   album: { name: 'Cat book', go: 'See all your cats' },
+  treasures: { name: 'Dressing-up chest', go: 'Dress up a cat' },
   out: { name: 'Outside', go: 'Go outside' },
 };
+const COVERS: Record<string, string> = { bush: 'Look in the bush', mound: 'Dig in the sand', crate: 'Open the crate' };
 
 function Acts({ world, game }: { world: Walk; game: Game }): ReactNode {
   const { me, others } = useCell(game.live.view);
@@ -56,11 +67,21 @@ function Signs({ world }: { world: Walk }): ReactNode {
   const nodes = useRef(new Map<Door, HTMLButtonElement>());
   useEffect(() => {
     let id = 0;
+    const sizes = new Map<Door, { w: number; h: number }>();
     const place = (): void => {
-      for (const sign of world.signs) {
+      const taken: { x: number; y: number; w: number; h: number }[] = [];
+      for (const sign of [...world.signs].sort((a, b) => a.far - b.far)) {
         const node = nodes.current.get(sign.id);
         if (!node) continue;
-        node.style.transform = `translate(${sign.x.toFixed(1)}px, ${sign.y.toFixed(1)}px) translate(${sign.edge === 'left' ? '0' : sign.edge === 'right' ? '-100%' : '-50%'}, -100%)`;
+        let { y } = sign;
+        if (sign.shown && !sign.edge) {
+          const size = sizes.get(sign.id) ?? { w: node.offsetWidth, h: node.offsetHeight };
+          sizes.set(sign.id, size);
+          const hit = (): (typeof taken)[number] | undefined => taken.find((t) => Math.abs(t.x - sign.x) < (t.w + size.w) / 2 && Math.abs(t.y - y) < t.h - 0.5);
+          for (let other = hit(); other; other = hit()) y = other.y - other.h;
+          taken.push({ x: sign.x, y, ...size });
+        }
+        node.style.transform = `translate(${sign.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${sign.edge === 'left' ? '0' : sign.edge === 'right' ? '-100%' : '-50%'}, -100%)`;
         node.dataset.edge = sign.edge ?? 'none';
         node.style.visibility = sign.shown ? 'visible' : 'hidden';
       }
@@ -83,7 +104,7 @@ function Signs({ world }: { world: Walk }): ReactNode {
 }
 
 export function IslandScreen({ world, game }: { world: Walk; game: Game }): ReactNode {
-  const { near, friend, chat, cat, owner, news } = useCell(world.view);
+  const { near, friend, chat, cat, owner, news, cover, prize } = useCell(world.view);
   const { others } = useCell(game.live.view);
   const save = useCell(game.save);
   const state = lighthouseState(save);
@@ -95,6 +116,7 @@ export function IslandScreen({ world, game }: { world: Walk; game: Game }): Reac
   }, [world]);
   const pal = cat ? getCat(cat) : undefined;
   if (chat) return <Talking key={chat.id} world={world} game={game} friend={chat} />;
+  if (prize) return <FoundCard game={game} world={world} id={prize} />;
   return (
     <>
       <Signs world={world} />
@@ -116,11 +138,12 @@ export function IslandScreen({ world, game }: { world: Walk; game: Game }): Reac
       <Acts world={world} game={game} />
       <div className="prompt-bar" aria-live="polite">
         {news && <p className="speech news"><Icon.cat />{news}</p>}
-        {first && !walked && !friend && !near ? <p className="tip"><span className="for-mouse">Walk with the arrow keys, or click where you want to go.</span><span className="for-touch">Tap where you want to go, or use the stick.</span></p>
-          : near || friend || pal ? (
+        {first && !walked && !friend && !near && !cover ? <p className="tip"><span className="for-mouse">Walk with the arrow keys, or click where you want to go.</span><span className="for-touch">Tap where you want to go, or use the stick.</span></p>
+          : near || cover || friend || pal ? (
             <div className="prompts">
               {friend && <Button tone="teal" big onClick={() => world.talk()}><Icon.talk />Talk to {friend.name}</Button>}
               {near ? <Button tone="coral" big onClick={() => world.enter(near)}>{PLACES[near].go}</Button>
+                : cover ? <Button tone="coral" big onClick={() => world.search()}><Icon.search />{COVERS[cover]}</Button>
                 : pal && <Button tone="sun" onClick={() => world.petNearest()}>{owner ? `Pet ${owner}'s cat` : `Pet ${pal.name}`}</Button>}
             </div>
           ) : null}

@@ -86,7 +86,7 @@ export class Market extends Rounds<Order> {
       ]),
       this.sparks.object,
     );
-    this.buddy = new Cat(buddy.look, buddy.id);
+    this.buddy = new Cat(buddy.look, buddy.id, buddy.outfit);
     this.buddy.object.position.set(2.62, TOP, -0.2);
     this.buddy.object.rotation.y = -0.35;
     this.buddy.play('sit');

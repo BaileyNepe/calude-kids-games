@@ -25,7 +25,7 @@ export interface Indoors {
   solid: Box[];
   beds: Bed[];
   stands: { x: number; z: number; turn: number }[];
-  main: { id: 'potion' | 'album' | 'shop'; x: number; z: number; reach: number; sign: [number, number, number]; touch: [number, number, number, number] };
+  main: { id: 'potion' | 'treasures' | 'album' | 'shop'; x: number; z: number; reach: number; sign: [number, number, number]; touch: [number, number, number, number] };
 }
 
 const block = (x: number, z: number, w: number, d: number, turn = 0): Box => ({ x, z, w, d, turn });
@@ -125,6 +125,16 @@ export const INDOORS: Record<House, Indoors> = {
     stands: [{ x: 3.7, z: -2, turn: -0.5 }, { x: 3.55, z: -0.35, turn: -0.5 }, { x: 3.4, z: 1.3, turn: -0.5 }],
     main: { id: 'shop', x: 0, z: -2.1, reach: 1.25, sign: [0, 2.9, -3.6], touch: [0, 1.4, -3.6, 1.15] },
   },
+};
+
+export const TREASURE_ROOM: Indoors = {
+  ...INDOORS.cottage,
+  things: [
+    ...INDOORS.cottage.things.filter(({ name }) => name !== 'Cauldron'),
+    { name: 'Chest_Wood', x: -0.6, z: 0.9, size: 1.35 },
+    { name: 'Coin_Pile', x: 0.5, z: 1.15, size: 1.1 },
+  ],
+  main: { id: 'treasures', x: -0.6, z: 0.9, reach: 1.75, sign: [-0.6, 1.6, 0.9], touch: [-0.6, 0.6, 0.9, 0.95] },
 };
 
 export const doorstep = ({ door }: Indoors): { x: number; z: number } => ({ x: door, z: -WALL + 0.75 });

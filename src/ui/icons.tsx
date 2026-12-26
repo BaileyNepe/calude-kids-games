@@ -31,6 +31,7 @@ export const Icon = {
   empty: () => draw(<path d="M5 7h14M10 4h4M7 7l1 13h8l1-13" />),
   back: () => draw(<path d="M9 5h12v14H9l-6-7zM12.5 9.5l5 5M17.5 9.5l-5 5" />),
   fraction: () => draw(<><rect x="8" y="2.5" width="8" height="7" rx="1.5" /><path d="M4 12.5h16" /><rect x="8" y="15.5" width="8" height="7" rx="1.5" /></>, 25),
+  search: () => draw(<><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></>),
   close: () => draw(<path d="M6 6l12 12M18 6L6 18" />),
   up: () => draw(<path d="M12 19V5M6 11l6-6 6 6" />),
   down: () => draw(<path d="M12 5v14M6 13l6 6 6-6" />),

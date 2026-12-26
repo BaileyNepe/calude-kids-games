@@ -4,8 +4,8 @@ import { goBackTo, pickLesson } from '../maths/lessons';
 import { newLearner, recordAnswer, setTopics, STAGES, topicsOn } from '../maths/learner';
 import { answerText, makeQuestion } from '../maths/questions';
 import { SKILLS } from '../maths/skills';
-import { greeting, ISLANDERS, residents, spokenTopic, teachersOf } from './islanders';
-import { ISLAND } from './land';
+import { ISLANDS } from '../save/islands';
+import { greeting, ISLANDERS, residents, spokenTopic, teachersOf, tipsFor } from './islanders';
 
 const topics = SKILLS.map((s) => s.id);
 const taught = ISLANDERS.flatMap((i) => i.teaches);
@@ -22,8 +22,8 @@ describe('the islanders', () => {
     }
   });
 
-  it('stand on open ground where you can walk up to them', () => {
-    for (const { at: [x, z] } of ISLANDERS) expect(ISLAND.stand(x, z)).toBe(true);
+  it('have something to say on every island', () => {
+    for (const { games } of ISLANDS) for (const { id } of ISLANDERS) expect(tipsFor(id, games).length, `${id} with ${games.join()}`).toBeGreaterThan(0);
   });
 
   it.each([null, ...LOOKS.map((l) => l.id)])('are four different people who are not you when you are %s', (you) => {

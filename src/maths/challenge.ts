@@ -1,20 +1,28 @@
-import { nextSkill, pitch, type Learner } from './learner';
+import { nextSkill, pitch, topicsOn, type Learner } from './learner';
 import { makeQuestion } from './questions';
+import type { Story } from './story';
 import type { Rng } from './tools';
 import type { Question } from './types';
 
 export const CHALLENGE_LENGTH = 10;
 export const CHALLENGE_PASS = 8;
 const TO_PRACTISE = 3;
+const ENOUGH = 3;
 
 export interface Mark {
   skill: string;
   correct: boolean;
 }
 
-export function challengeQuestion(learner: Learner, marks: readonly Mark[], now: number, rng: Rng = Math.random): Question {
-  const skill = nextSkill(learner, now, rng, undefined, marks.at(-1)?.skill);
-  return makeQuestion(skill, pitch(learner, skill), rng);
+export interface Test {
+  topics: readonly string[];
+  story: Story;
+}
+
+export function challengeQuestion(learner: Learner, { topics, story }: Test, marks: readonly Mark[], now: number, rng: Rng = Math.random): Question {
+  const own = topicsOn(learner, topics);
+  const skill = nextSkill(learner, now, rng, own.length >= ENOUGH ? own : topicsOn(learner), marks.at(-1)?.skill, own);
+  return makeQuestion(skill, pitch(learner, skill), rng, story);
 }
 
 export const score = (marks: readonly Mark[]): number => marks.filter((m) => m.correct).length;

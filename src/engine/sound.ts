@@ -1,4 +1,4 @@
-export type Effect = 'tap' | 'right' | 'wrong' | 'coin' | 'splash' | 'pour' | 'claw' | 'chest' | 'pop' | 'meow' | 'win' | 'step' | 'bubble';
+export type Effect = 'tap' | 'right' | 'wrong' | 'coin' | 'splash' | 'pour' | 'claw' | 'chest' | 'pop' | 'meow' | 'win' | 'step' | 'bubble' | 'launch' | 'thud' | 'hoot';
 
 const SCALE = [0, 2, 4, 7, 9];
 const pitch = (step: number, root = 261.63): number => root * 2 ** ((SCALE[((step % 5) + 5) % 5]! + 12 * Math.floor(step / 5)) / 12);
@@ -97,6 +97,9 @@ class Sound {
       case 'meow': this.note(out, 620, t, 0.18, 0.2, 'sawtooth', 1.35); return this.note(out, 830, t + 0.15, 0.32, 0.18, 'sawtooth', 0.6);
       case 'win': return run([0, 2, 4, 5, 4, 5, 7, 9], 0.11, 0.6, 0.28);
       case 'step': return this.wash(t, 0.07, 0.07, 900, 500);
+      case 'launch': this.note(out, 70, t, 1.9, 0.3, 'sawtooth', 2.4); return this.wash(t, 2, 0.9, 260, 1500, 0.6);
+      case 'thud': this.note(out, 150, t, 0.16, 0.4, 'sine', 0.5); return this.wash(t, 0.08, 0.2, 600, 200);
+      case 'hoot': return [392, 349].forEach((f, i) => this.note(out, f, t + i * 0.22, 0.2, 0.26, 'sine', 0.92));
       case 'bubble': return this.note(out, 300 + Math.random() * 300, t, 0.1, 0.07, 'sine', 1.8);
     }
   }

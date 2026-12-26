@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { disposeScene } from '../engine/stage';
 import type { Cat as CatCard } from '../save/cats';
+import type { Find } from '../save/finds';
 import { Cat } from './cat';
 import type { Look } from './looks';
 import { Person } from './people';
+import { makeTrinket } from './trinkets';
 import { dressed, type Slot, type WearItem } from './wear';
 
 const SIZE = 176;
@@ -30,6 +33,7 @@ interface Model {
 
 export interface Shot {
   key: string;
+  size?: number;
   from: [number, number, number];
   to: [number, number, number];
   make(): Model;
@@ -39,6 +43,8 @@ const bright = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v **
 
 function take(renderer: THREE.WebGLRenderer, shot: Shot): string {
   const { scene, camera, target } = studio ?? setUp();
+  const { size = SIZE } = shot;
+  target.setSize(size, size);
   camera.position.set(...shot.from);
   camera.lookAt(...shot.to);
   const model = shot.make();
@@ -52,21 +58,21 @@ function take(renderer: THREE.WebGLRenderer, shot: Shot): string {
   renderer.setRenderTarget(target);
   renderer.clear();
   renderer.render(scene, camera);
-  const raw = new Uint16Array(SIZE * SIZE * 4);
-  renderer.readRenderTargetPixels(target, 0, 0, SIZE, SIZE, raw);
+  const raw = new Uint16Array(size * size * 4);
+  renderer.readRenderTargetPixels(target, 0, 0, size, size, raw);
   renderer.setRenderTarget(before);
   renderer.setClearAlpha(clear);
   renderer.shadowMap.autoUpdate = shadows;
   model.object.removeFromParent();
   model.dispose();
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SIZE;
+  canvas.width = canvas.height = size;
   const pen = canvas.getContext('2d', { willReadFrequently: true })!;
-  const image = pen.createImageData(SIZE, SIZE);
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      const from = ((SIZE - 1 - y) * SIZE + x) * 4;
-      const to = (y * SIZE + x) * 4;
+  const image = pen.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const from = ((size - 1 - y) * size + x) * 4;
+      const to = (y * size + x) * 4;
       const alpha = THREE.DataUtils.fromHalfFloat(raw[from + 3]!);
       if (alpha === 0) continue;
       for (let k = 0; k < 3; k++) image.data[to + k] = 255 * bright(THREE.DataUtils.fromHalfFloat(raw[from + k]!) / alpha);
@@ -79,7 +85,34 @@ function take(renderer: THREE.WebGLRenderer, shot: Shot): string {
 
 export const portraitNow = (key: string): string | undefined => done.get(key);
 
-export const catShot = (card: CatCard): Shot => ({ key: card.id, from: [0.5, 0.55, 1.9], to: [0, 0.305, 0], make: () => new Cat(card.look, card.id) });
+export type View = 'front' | 'back';
+const VIEWS: Record<View, Pick<Shot, 'from' | 'to'>> = {
+  front: { from: [0.5, 0.55, 1.9], to: [0, 0.305, 0] },
+  back: { from: [1.75, 1.25, -1.55], to: [0, 0.38, -0.03] },
+};
+
+export const catShot = (card: CatCard, size = SIZE, view: View = 'front'): Shot => ({
+  key: `${card.id}@${size}${view}${Object.values(card.outfit ?? {}).map((id) => `+${id}`).join('')}`,
+  size,
+  ...VIEWS[view],
+  make: () => new Cat(card.look, card.id, card.outfit),
+});
+
+export const findShot = (find: Find): Shot => ({
+  key: `find-${find.id}`,
+  from: [0.9, 0.75, 2.4],
+  to: [0, 0, 0],
+  make: () => {
+    const { object } = makeTrinket(find);
+    const box = new THREE.Box3().setFromObject(object);
+    const scale = 0.86 / box.getBoundingSphere(new THREE.Sphere()).radius / 2;
+    object.position.copy(box.getCenter(new THREE.Vector3())).multiplyScalar(-scale);
+    object.scale.setScalar(scale);
+    const holder = new THREE.Group();
+    holder.add(object);
+    return { object: holder, update: () => undefined, dispose: () => disposeScene(holder) };
+  },
+});
 
 const FRAMES: Record<Slot, { y: number; far: number }> = {
   top: { y: 1.02, far: 2.05 },

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useCell } from '../engine/cell';
 import { sound } from '../engine/sound';
 import { BEDS, type Garden } from '../games/garden/garden';
@@ -15,7 +15,7 @@ import { Coin } from './picture';
 import { Leave, Order, spokenOrder, Tally } from './play';
 import { QuestionCard } from './question';
 
-interface Playing<W> {
+export interface Playing<W> {
   world: W;
   save: SaveBox;
   onLeave: () => void;
@@ -31,7 +31,7 @@ interface FrameProps<P extends Puzzle> extends Playing<Rounds<P>> {
   children: ReactNode;
 }
 
-function RoundFrame<P extends Puzzle>({ world, save, onLeave, title, how, count, finish, asks, text, children }: FrameProps<P>): ReactNode {
+export function RoundFrame<P extends Puzzle>({ world, save, onLeave, title, how, count, finish, asks, text, children }: FrameProps<P>): ReactNode {
   const v = useCell(world.view);
   const { readAloud } = useCell(save);
   const { puzzle, question, phase } = v;
@@ -58,7 +58,7 @@ function RoundFrame<P extends Puzzle>({ world, save, onLeave, title, how, count,
   );
 }
 
-function useKeys(act: (key: string) => void): void {
+export function useKeys(act: (key: string) => void): void {
   useEffect(() => {
     const press = (e: KeyboardEvent): void => {
       if (e.repeat || (e.key === 'Enter' && e.target instanceof HTMLButtonElement)) return;
@@ -90,14 +90,80 @@ export function StonesScreen({ world, save, onLeave }: Playing<Stones>): ReactNo
   );
 }
 
-function Dial({ name, value, tone, blind = false, onChange }: { name: string; value: number; tone: string; blind?: boolean; onChange: (value: number) => void }): ReactNode {
+interface HoldProps {
+  act: () => void;
+  label: string;
+  disabled?: boolean;
+  className?: string;
+  children: ReactNode;
+}
+
+export function Hold({ act, label, disabled = false, className, children }: HoldProps): ReactNode {
+  const latest = useRef(act);
+  const timer = useRef(0);
+  const stop = (): void => window.clearTimeout(timer.current);
+  useEffect(() => {
+    latest.current = act;
+    if (disabled) stop();
+  });
+  useEffect(() => stop, []);
+  const again = (): void => {
+    latest.current();
+    timer.current = window.setTimeout(again, 95);
+  };
   return (
-    <div className={`dial ${tone}`} role="group" aria-label={name}>
+    <button
+      type="button"
+      className={className}
+      disabled={disabled}
+      aria-label={label}
+      onPointerDown={(e) => {
+        if (e.button) return;
+        stop();
+        latest.current();
+        timer.current = window.setTimeout(again, 420);
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={(e) => { if (e.detail === 0) latest.current(); }}
+    >
+      {children}
+    </button>
+  );
+}
+
+interface DialProps {
+  name: string;
+  value: number;
+  tone: string;
+  blind?: boolean;
+  fixed?: boolean;
+  least?: number;
+  most?: number;
+  steps?: readonly number[];
+  shown?: string;
+  onChange: (value: number) => void;
+}
+
+export function Dial({ name, value, tone, blind = false, fixed = false, least = 1, most = MOST, steps = [1], shown = `${value}`, onChange }: DialProps): ReactNode {
+  const key = (by: number): ReactNode => {
+    const size = Math.abs(by);
+    const sign = by < 0 ? '−' : '+';
+    return (
+      <Hold key={by} disabled={by < 0 ? value <= least : value >= most} act={() => onChange(value + by)} label={`${size === 1 ? 'One' : size} ${by < 0 ? 'less' : 'more'}: ${name}`}>
+        {steps.length > 1 ? `${sign}${size}` : sign}
+      </Hold>
+    );
+  };
+  return (
+    <div className={`dial ${tone}${steps.length > 1 ? ' steps' : ''}`} role="group" aria-label={name}>
       <span>{name}</span>
       <div>
-        <button type="button" disabled={value <= 1} onClick={() => onChange(value - 1)} aria-label={`One less: ${name}`}>−</button>
-        {!blind && <output>{value}</output>}
-        <button type="button" disabled={value >= MOST} onClick={() => onChange(value + 1)} aria-label={`One more: ${name}`}>+</button>
+        {!fixed && [...steps].reverse().map((by) => key(-by))}
+        {!blind && <output>{shown}</output>}
+        {!fixed && steps.map((by) => key(by))}
       </div>
     </div>
   );

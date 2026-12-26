@@ -1,50 +1,74 @@
 import { LOOKS, type Look } from '../art/looks';
 import type { Taught } from '../maths/lessons';
 import { skillById } from '../maths/skills';
+import type { GameName } from '../save/save';
 
 export type Post = 'jetty' | 'cottage' | 'dressing' | 'pond';
 
 export interface Islander {
   id: Post;
   where: string;
-  at: readonly [x: number, z: number];
-  turn: number;
   teaches: readonly string[];
   intro: string;
   hellos: readonly string[];
+  knows: readonly GameName[];
   tips: readonly string[];
 }
 
 export const ISLANDERS: readonly Islander[] = [
   {
-    id: 'jetty', where: 'by the jetty', at: [7.4, 9.6], turn: -2.2,
+    id: 'jetty', where: 'by the jetty',
     teaches: ['sums', 'two-digit', 'add-sub', 'negatives', 'operations', 'estimate', 'detective'],
     intro: 'I love the sea, and I love a good sum. Want to learn one of my tricks?',
     hellos: ['The sea is lovely today. Shall we do some maths?', 'I was just counting the waves. It’s good to see you!', 'You’re back! I’ve got a trick to show you.'],
-    tips: ['Take the submarine from the end of the jetty. The chests are never where you expect!', 'There’s a dolphin by the beach. Ride it through the gate with the right answer.', 'Right answers give you XP. Fill the bar and you can try the lighthouse challenge.'],
+    knows: ['dive', 'dash', 'bridge', 'rocket'],
+    tips: ['Right answers give you XP. Fill the bar and you can try the lighthouse challenge.', 'Every new island gives you more XP for a right answer.'],
   },
   {
-    id: 'cottage', where: 'by the potion cottage', at: [-4.7, 3.9], turn: 0.9,
+    id: 'cottage', where: 'by the cottage',
     teaches: ['bonds', 'place', 'halves', 'clock', 'equivalent', 'fraction-of', 'fraction-sums', 'decimals', 'percent', 'ratio'],
     intro: 'I brew potions, so I know all about parts and measuring. Shall I teach you something?',
     hellos: ['Careful, the cauldron is hot! Have you come to learn something?', 'I spilled a potion once. My cat was purple for a week!', 'I’ve been measuring all morning. Come and help me think.'],
-    tips: ['Brew a potion at the cauldron. Measure carefully!', 'You can go inside the houses. The cat house has a book of every cat you’ve found.', 'Finish a game and a new cat might come home with you.'],
+    knows: ['potion', 'factory', 'balance'],
+    tips: ['You can go inside the houses. The cat house has a book of every cat you’ve found.', 'Finish a game and a new cat might come home with you.'],
   },
   {
-    id: 'dressing', where: 'near the dressing room', at: [5.2, -3.4], turn: 0.2,
+    id: 'dressing', where: 'near the dressing room',
     teaches: ['shapes', 'money', 'angles', 'graphs', 'data', 'expressions', 'equations'],
     intro: 'I make clothes, so I’m always thinking about shapes and money. Want to learn something?',
     hellos: ['I love your outfit! Have you got time for some maths?', 'I’m cutting out a new pattern. Come and see how it works.', 'It’s you! I was hoping you’d stop by.'],
-    tips: ['You can change your clothes in the dressing room, up the path.', 'The market stall needs someone to serve the customers. Could you help?', 'Save your coins for new clothes. Every new island opens some more.'],
+    knows: ['market', 'post', 'pyramid'],
+    tips: ['You can change your clothes in the dressing room.', 'Save your coins for new clothes. Every new island opens some more.'],
   },
   {
-    id: 'pond', where: 'by the pond', at: [-13.4, 6.2], turn: 1.6,
+    id: 'pond', where: 'by the pond',
     teaches: ['count', 'skip', 'groups', 'times', 'divide', 'area', 'powers', 'sequences'],
     intro: 'I look after the garden, and I count everything in it. Shall I teach you something?',
     hellos: ['The flowers are doing well. Shall we count something?', 'I’m planting in rows today. Rows make counting easy!', 'Hello, you! I was just thinking about patterns.'],
-    tips: ['Hop over the pond on the stones. Each stone is the next number in a pattern.', 'Help me plant the garden. It needs neat rows.', 'Walk up to a cat and you can pet it. They like that.'],
+    knows: ['stones', 'garden'],
+    tips: ['Walk up to a cat and you can pet it. They like that.', 'Three things are hidden on every island. Your cats can wear what you find!'],
   },
 ];
+
+const GAME_TIPS: Record<GameName, string> = {
+  dive: 'Take the submarine from the end of the jetty. The chests are never where you expect!',
+  dash: 'There’s a dolphin by the beach. Ride it through the gate with the right answer.',
+  potion: 'Brew a potion at the cauldron. Measure carefully!',
+  stones: 'Hop over the pond on the stones. Each stone is the next number in a pattern.',
+  market: 'The market stall needs someone to serve the customers. Could you help?',
+  garden: 'The garden needs planting. It likes neat rows.',
+  post: 'The owl has letters to deliver. Help it find the right tree house!',
+  bridge: 'The snow bridge has a gap. Pick planks that fit it exactly.',
+  rocket: 'The rocket is ready to go. Set the dials to launch it!',
+  balance: 'The scales in the temple won’t balance. Can you make both sides the same?',
+  pyramid: 'The pyramid isn’t finished. The builders need the right blocks.',
+  factory: 'The sweet factory needs help sharing out the sweets.',
+};
+
+export function tipsFor(post: Post, games: readonly GameName[]): string[] {
+  const { knows, tips } = ISLANDERS.find((i) => i.id === post)!;
+  return [...games.filter((g) => knows.includes(g)).map((g) => GAME_TIPS[g]), ...tips];
+}
 
 export interface Resident {
   islander: Islander;

@@ -29,7 +29,7 @@ class Visitor {
     this.acting = new Acting(this.person);
     this.at = new THREE.Vector3(x, floor.height(x, z), z);
     this.turn = turn;
-    this.stroller = new Stroller(getCat(player.cat)!, floor, x - 0.7, z - 0.7, 0);
+    this.stroller = new Stroller({ ...getCat(player.cat)!, outfit: player.outfit }, floor, x - 0.7, z - 0.7, 0);
     this.tag = writing(player.name, 0.21);
     this.tag.center.set(0.5, 0);
     this.tag.position.y = 1.95;

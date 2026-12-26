@@ -3,7 +3,7 @@ import { makeRng } from '../engine/math';
 import { ACTS, readMessage, ROOM_SIZE, type FromServer } from './protocol';
 import { Rooms, type Guest } from './rooms';
 
-const card = { t: 'hi', who: 'lily', wear: { top: 'top-hearts' }, cat: 'tabby', x: 1, z: 2, turn: 0 };
+const card = { t: 'hi', who: 'lily', wear: { top: 'top-hearts' }, cat: 'tabby', place: 1, x: 1, z: 2, turn: 0 };
 
 function house(): { rooms: Rooms; come: (hello?: object) => { guest: Guest; heard: FromServer[]; closed: () => boolean }; wait: (ms: number) => void } {
   let now = 0;
@@ -24,6 +24,17 @@ function house(): { rooms: Rooms; come: (hello?: object) => { guest: Guest; hear
 describe('messages from players', () => {
   it('keeps only what is on the lists', () => {
     expect(readMessage(JSON.stringify({ ...card, name: 'Real Name', note: 'call me', wear: { top: 'top-hearts', head: 'rude words' } }))).toEqual({ ...card, wear: { top: 'top-hearts' } });
+  });
+
+  it('passes on what a cat has found and drops anything made up', () => {
+    const outfit = { head: 'daisy-crown', neck: 'sun-hat', back: 'rude words', hat: 'daisy-crown' };
+    expect(readMessage(JSON.stringify({ ...card, outfit }))).toEqual({ ...card, outfit: { head: 'daisy-crown' } });
+    expect(readMessage(JSON.stringify({ ...card, outfit: 'daisy-crown' }))).toEqual(card);
+  });
+
+  it('only knows the islands in the game', () => {
+    for (const place of [0, 16, 1.5, '2']) expect(readMessage(JSON.stringify({ ...card, place }))).toBeNull();
+    expect(readMessage(JSON.stringify({ ...card, place: 15 }))).toMatchObject({ place: 15 });
   });
 
   it.each([
@@ -123,5 +134,18 @@ describe('rooms', () => {
     a.guest.hear(JSON.stringify({ ...card, house: 'cathouse' }));
     expect(b.heard[1]).toMatchObject({ t: 'in', player: { id: 1, house: 'cathouse' } });
     expect(a.heard.at(-1)).toMatchObject({ t: 'room', all: [{ id: 2 }] });
+  });
+
+  it('shows you only the players on the same island', () => {
+    const { rooms, come } = house();
+    const [a, b, c] = [come(), come({ ...card, place: 4 }), come({ ...card, place: 4 })];
+    expect(a.heard).toMatchObject([{ t: 'room', all: [] }]);
+    expect(c.heard[0]).toMatchObject({ t: 'room', all: [{ id: 2 }] });
+    expect(rooms.size).toBe(2);
+    a.heard.length = b.heard.length = 0;
+    a.guest.hear(JSON.stringify({ ...card, place: 4 }));
+    expect(a.heard).toMatchObject([{ t: 'room', all: [{ id: 2 }, { id: 3 }] }]);
+    expect(b.heard).toMatchObject([{ t: 'in', player: { id: 1 } }]);
+    expect(rooms.size).toBe(1);
   });
 });

@@ -1,5 +1,6 @@
 
 import type { CatCoat } from '../art/cat';
+import type { Outfit } from './finds';
 
 const PALETTE = {
   paper: 0xfdf6e3,
@@ -40,6 +41,7 @@ export interface Cat {
     level: number;
     look: CatCoat;
     description: string;
+  outfit?: Outfit | undefined;
 }
 
 export interface LevelDef {

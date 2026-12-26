@@ -29,6 +29,7 @@ export const keepInRange = (stage: number): number => Math.max(YOUNGEST, Math.mi
 
 const CLIMB = 10;
 const DROP = -8;
+const FAVOURED = 0.6;
 
 export const newLearner = (stage: number): Learner => ({ stage: keepInRange(stage), form: 0, fixed: null, skills: {}, topics: {} });
 
@@ -130,17 +131,21 @@ export function nextSkill(
   rng: () => number = Math.random,
   allowed: readonly string[] = SKILLS.map((s) => s.id),
   avoid?: string,
+  favour: readonly string[] = [],
 ): string {
   const on = topicsOn(learner, allowed);
   const ready = allowed.filter((id) => isReady(learner, id));
   const pool = on.length ? on : ready.length ? ready : allowed;
-  const fresh = pool.length > 1 ? pool.filter((id) => id !== avoid) : pool;
+  const all = pool.length > 1 ? pool.filter((id) => id !== avoid) : pool;
+  const near = (id: string): boolean => skillById(id).ages[pitch(learner, id) - 1]! >= workingAge(learner) - 2;
+  const own = all.filter((id) => favour.includes(id) && near(id));
+  const fresh = own.length && rng() < FAVOURED ? own : all;
   const weighted = fresh.map((id) => {
     const r = learner.skills[id];
-    const near = skillById(id).ages[pitch(learner, id) - 1]! >= workingAge(learner) - 2 ? 1 : 0.4;
-    if (!r) return { id, weight: 2 * near };
-    if (r.due > now) return { id, weight: 0.25 * near };
-    return { id, weight: (2 + (5 - r.strength)) * near };
+    const fit = near(id) ? 1 : 0.4;
+    if (!r) return { id, weight: 2 * fit };
+    if (r.due > now) return { id, weight: 0.25 * fit };
+    return { id, weight: (2 + (5 - r.strength)) * fit };
   });
   let at = rng() * weighted.reduce((s, w) => s + w.weight, 0);
   for (const w of weighted) if ((at -= w.weight) <= 0) return w.id;

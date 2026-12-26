@@ -4,27 +4,36 @@ import { dressed } from './art/wear';
 import { Cell } from './engine/cell';
 import { sound } from './engine/sound';
 import { Stage, type World } from './engine/stage';
+import { Balance } from './games/balance/balance';
+import { Bridge } from './games/bridge/bridge';
 import { Challenge } from './games/challenge/challenge';
 import { Dash } from './games/dash/dash';
 import { GATES } from './games/dash/rules';
 import { Dive } from './games/dive/dive';
+import { Factory } from './games/factory/factory';
 import { Garden } from './games/garden/garden';
 import { Market } from './games/market/market';
+import { Post } from './games/post/post';
 import { Potion } from './games/potion/potion';
 import { BREW } from './games/potion/recipes';
+import { Pyramid } from './games/pyramid/pyramid';
+import { Rocket } from './games/rocket/rocket';
 import { Stones } from './games/stones/stones';
 import { Harbour } from './island/harbour';
+import type { Door } from './island/doors';
 import type { House } from './island/land';
 import { Podium } from './island/podium';
 import { Room } from './island/room';
 import { themeFor, type Theme } from './island/themes';
-import type { Door, Walk } from './island/walk';
+import type { Walk } from './island/walk';
 import { Live } from './live/live';
 import { isLittle, LITTLE, placeAt } from './maths/learner';
 import { CAT_CATALOG, getCat, type Cat, type RewardResult } from './save/cats';
+import { findById, type FindSlot } from './save/finds';
+import { islandFor } from './save/islands';
 import { FIRST_CATS, SaveBox, type GameName } from './save/save';
 
-export type Panel = 'cats' | 'places' | 'topics' | 'settings' | 'lighthouse' | null;
+export type Panel = 'cats' | 'treasures' | 'places' | 'topics' | 'settings' | 'lighthouse' | null;
 
 export interface Prize extends RewardResult {
   game: GameName;
@@ -50,6 +59,12 @@ export type Screen =
   | { name: 'stones'; world: Stones }
   | { name: 'market'; world: Market }
   | { name: 'garden'; world: Garden }
+  | { name: 'post'; world: Post }
+  | { name: 'bridge'; world: Bridge }
+  | { name: 'rocket'; world: Rocket }
+  | { name: 'balance'; world: Balance }
+  | { name: 'pyramid'; world: Pyramid }
+  | { name: 'factory'; world: Factory }
   | { name: 'challenge'; world: Challenge }
   | { name: 'prize'; world: Podium; prize: Prize };
 
@@ -103,7 +118,12 @@ export class Game {
 
   get buddy(): Cat {
     const { buddy } = this.save.get();
-    return (buddy && getCat(buddy)) || getCat(FIRST_CATS[0]) || CAT_CATALOG[0]!;
+    return this.withOutfit((buddy && getCat(buddy)) || getCat(FIRST_CATS[0]) || CAT_CATALOG[0]!);
+  }
+
+  withOutfit(cat: Cat): Cat {
+    const outfit = this.save.get().outfits[cat.id];
+    return outfit ? { ...cat, outfit } : cat;
   }
 
   private async go(make: () => Screen & { world: World }): Promise<void> {
@@ -126,7 +146,10 @@ export class Game {
   private get cards(): Cat[] {
     const { buddy, cats } = this.save.get();
     const order = [buddy, ...[...cats].reverse().filter((id) => id !== buddy)];
-    return order.flatMap((id) => (id ? (getCat(id) ?? []) : []));
+    return order.flatMap((id) => {
+      const cat = id && getCat(id);
+      return cat ? [this.withOutfit(cat)] : [];
+    });
   }
 
   private get walking(): Walk | null {
@@ -135,14 +158,17 @@ export class Game {
   }
 
   private harbour(from?: Door): Harbour {
-    const world = new Harbour(this.stage, this.look, this.cards, this.theme, from);
+    const { place, luck, found } = this.save.get();
+    const world = new Harbour(this.stage, { look: this.look, cats: this.cards, theme: this.theme, place, games: islandFor(place).games, luck, found, from });
     world.onEnter = (door) => this.enter(door);
+    world.onFind = (id) => this.save.discover(id);
     return world;
   }
 
   private enter(door: Door): void {
     if (door === 'shop') return void this.shop();
     if (door === 'album') return this.open('cats');
+    if (door === 'treasures') return this.open('treasures');
     if (door === 'lighthouse') return this.open('lighthouse');
     if (door === 'cottage' || door === 'cathouse' || door === 'dressing') return void this.visit(door);
     const now = this.screen.get();
@@ -153,7 +179,7 @@ export class Game {
   visit(house: House): Promise<void> {
     sound.play('tap');
     return this.go(() => {
-      const world = new Room(this.stage, this.look, this.cards, this.theme, this.save.get().level, house);
+      const world = new Room(this.stage, this.look, this.cards, this.theme, this.save.get().level, house, islandFor(this.save.get().place).games.includes('potion'));
       world.onEnter = (door) => this.enter(door);
       return { name: 'house', world };
     });
@@ -171,9 +197,10 @@ export class Game {
   private meet(): void {
     const now = this.screen.get();
     const { walking } = this;
-    const { others, character, wear } = this.save.get();
+    const { others, character, wear, place } = this.save.get();
     if (!walking || !others) return;
-    this.live.enter({ who: character ?? LOOKS[0]!.id, wear, cat: this.buddy.id, ...(now.name === 'house' && { house: now.world.house }), ...walking.spot }, walking.join(this.live));
+    const { id: cat, outfit } = this.buddy;
+    this.live.enter({ who: character ?? LOOKS[0]!.id, wear, cat, place, ...(outfit && { outfit }), ...(now.name === 'house' && { house: now.world.house }), ...walking.spot }, walking.join(this.live));
   }
 
   pickCharacter(): Promise<void> {
@@ -261,40 +288,38 @@ export class Game {
   play(game: GameName): Promise<void> {
     sound.play('tap');
     this.xpBefore = this.save.get().xp;
-    return this.go(() => {
-      switch (game) {
-        case 'dive': {
-          const world = new Dive(this.stage, this.save, this.buddy);
-          world.onDone = (coins, clean, rounds) => void this.finish(game, coins, clean, rounds);
-          return { name: game, world };
-        }
-        case 'dash': {
-          const world = new Dash(this.stage, this.save, this.look, this.buddy, this.theme);
-          world.onDone = (coins, clean) => void this.finish(game, coins, clean, GATES);
-          return { name: game, world };
-        }
-        case 'potion': {
-          const world = new Potion(this.save, this.buddy);
-          world.onDone = (coins, clean) => void this.finish(game, coins, clean, BREW.length);
-          return { name: game, world };
-        }
-        case 'stones': {
-          const world = new Stones(this.stage, this.save, this.look, this.buddy, this.theme);
-          world.onDone = (coins, clean, rounds) => void this.finish(game, coins, clean, rounds);
-          return { name: game, world };
-        }
-        case 'market': {
-          const world = new Market(this.stage, this.save, this.look, this.buddy, this.theme);
-          world.onDone = (coins, clean, rounds) => void this.finish(game, coins, clean, rounds);
-          return { name: game, world };
-        }
-        case 'garden': {
-          const world = new Garden(this.stage, this.save, this.look, this.buddy, this.theme);
-          world.onDone = (coins, clean, rounds) => void this.finish(game, coins, clean, rounds);
-          return { name: game, world };
-        }
+    return this.go(() => this.worldFor(game));
+  }
+
+  private worldFor(game: GameName): Screen & { world: World } {
+    const { stage, save, look, buddy, theme } = this;
+    const kit = { stage, save, look, buddy, theme };
+    const start = <W extends { onDone: ((coins: number, clean: number, rounds: number) => void) | null }>(world: W): W => {
+      world.onDone = (coins, clean, rounds) => void this.finish(game, coins, clean, rounds);
+      return world;
+    };
+    switch (game) {
+      case 'dive': return { name: game, world: start(new Dive(stage, save, buddy)) };
+      case 'dash': {
+        const world = new Dash(stage, save, look, buddy, theme);
+        world.onDone = (coins, clean) => void this.finish(game, coins, clean, GATES);
+        return { name: game, world };
       }
-    });
+      case 'potion': {
+        const world = new Potion(save, buddy);
+        world.onDone = (coins, clean) => void this.finish(game, coins, clean, BREW.length);
+        return { name: game, world };
+      }
+      case 'stones': return { name: game, world: start(new Stones(stage, save, look, buddy, theme)) };
+      case 'market': return { name: game, world: start(new Market(stage, save, look, buddy, theme)) };
+      case 'garden': return { name: game, world: start(new Garden(stage, save, look, buddy, theme)) };
+      case 'post': return { name: game, world: start(new Post(kit)) };
+      case 'bridge': return { name: game, world: start(new Bridge(kit)) };
+      case 'rocket': return { name: game, world: start(new Rocket(kit)) };
+      case 'balance': return { name: game, world: start(new Balance(kit)) };
+      case 'pyramid': return { name: game, world: start(new Pyramid(kit)) };
+      case 'factory': return { name: game, world: start(new Factory(kit)) };
+    }
   }
 
   challenge(): Promise<void> {
@@ -307,10 +332,24 @@ export class Game {
     const prize: Prize = { ...reward, game, earned, clean, rounds, xp: this.save.get().xp - this.xpBefore };
     await this.go(() => {
       const world = new Podium(this.stage, this.theme);
-      world.showCat(prize.cat, true);
+      world.showCat(this.withOutfit(prize.cat), true);
       return { name: 'prize', world, prize };
     });
     sound.play('win');
+  }
+
+  dressCat(cat: string, slot: FindSlot, id: string | null): void {
+    this.save.dressCat(cat, slot, id);
+    this.walking?.dress(cat, this.save.get().outfits[cat] ?? {});
+    if (cat === this.buddy.id) this.meet();
+    sound.play('pop');
+  }
+
+  wearFound(id: string): void {
+    const find = findById(id);
+    if (!find) return;
+    this.dressCat(this.buddy.id, find.slot, id);
+    this.walking?.keepFound();
   }
 
   open(panel: Panel): void {
@@ -319,9 +358,9 @@ export class Game {
     if (this.walking) this.walking.input.enabled = panel === null;
   }
 
-  travel(place: number): void {
+  travel(place: number, door?: Door): void {
     this.save.visit(place);
-    void this.home();
+    void this.home(door);
   }
 
   refresh(): void {

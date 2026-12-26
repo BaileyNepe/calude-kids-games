@@ -3,7 +3,7 @@ import { Fish, PAINTS } from '../art/fish';
 import { plant, type Spot } from '../art/nature';
 import { makeRng, range } from '../engine/math';
 import { Particles } from '../engine/particles';
-import { built, height, inland, pathNear } from './land';
+import { inView, type Land, type Start } from './land';
 import type { Drift, Extra, Theme } from './themes';
 
 const matte = (color: number, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...extra });
@@ -13,22 +13,28 @@ const mesh = (shape: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh
   return made;
 };
 
-function clearSpots(count: number, slack: number, seed: number): { x: number; z: number; turn: number; size: number }[] {
+interface Quiet {
+  hidden: readonly { x: number; z: number }[];
+  arrivals: readonly Start[];
+}
+
+function clearSpots(land: Land, { hidden, arrivals }: Quiet, count: number, slack: number, seed: number): { x: number; z: number; turn: number; size: number }[] {
   const rng = makeRng(seed);
   const spots: { x: number; z: number; turn: number; size: number }[] = [];
+  const { west, east, north, south } = land.bounds;
   for (let tries = 0; spots.length < count && tries < 4000; tries++) {
-    const [x, z] = [range(rng, -32, 22), range(rng, -20, 20)];
-    if (inland(x, z) < 3 || built(x, z, slack + 0.8) || pathNear(x, z) < slack + 1.4 || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 3.2)) continue;
+    const [x, z] = [range(rng, west, east), range(rng, north, south)];
+    if (land.inland(x, z) < 3 || land.built(x, z, slack + 0.8) || land.pathNear(x, z) < slack + 1.4 || inView(arrivals, x, z, 1.9) || hidden.some((h) => Math.hypot(h.x - x, h.z - z) < 2.6) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 3.2)) continue;
     spots.push({ x, z, turn: rng() * 6.28, size: range(rng, 0.8, 1.25) });
   }
   return spots;
 }
 
-function scattered(count: number, seed: number, make: (i: number) => THREE.Object3D): THREE.Group {
+function scattered(land: Land, quiet: Quiet, count: number, seed: number, make: (i: number) => THREE.Object3D): THREE.Group {
   const group = new THREE.Group();
-  clearSpots(count, 0.5, seed).forEach((s, i) => {
+  clearSpots(land, quiet, count, 0.5, seed).forEach((s, i) => {
     const one = make(i);
-    one.position.set(s.x, height(s.x, s.z) - 0.05, s.z);
+    one.position.set(s.x, land.height(s.x, s.z) - 0.05, s.z);
     one.rotation.y = s.turn;
     one.scale.setScalar(s.size);
     group.add(one);
@@ -236,25 +242,30 @@ export class Extras {
   private readonly fish: Fish[] = [];
   private due = 0;
 
-  constructor(theme: Theme, sparks: Particles | null = null) {
+  constructor(theme: Theme, private readonly land: Land | null, private readonly quiet: Quiet = { hidden: [], arrivals: [] }, sparks: Particles | null = null) {
     this.drift = theme.drift;
     this.bits = sparks ?? (theme.drift ? new Particles(460) : null);
     if (this.bits && !sparks) this.object.add(this.bits.object);
     for (const extra of theme.extras) this.add(extra);
   }
 
-  private add(extra: Extra): void {
-    const { object } = this;
-    if (extra === 'parasols') object.add(scattered(9, 226, (i) => parasol([0xff6f8f, 0x35c5e8, 0xffb52e][i % 3]!)));
-    if (extra === 'cacti') object.add(scattered(13, 6, cactus));
-    if (extra === 'candy') object.add(scattered(16, 57, sweet));
-    if (extra === 'crystals') object.add(scattered(17, 46, crystals));
+  private grow(extra: Extra, land: Land): void {
+    const { object, quiet } = this;
+    if (extra === 'parasols') object.add(scattered(land, quiet, 9, 226, (i) => parasol([0xff6f8f, 0x35c5e8, 0xffb52e][i % 3]!)));
+    if (extra === 'cacti') object.add(scattered(land, quiet, 13, 6, cactus));
+    if (extra === 'candy') object.add(scattered(land, quiet, 16, 57, sweet));
+    if (extra === 'crystals') object.add(scattered(land, quiet, 17, 46, crystals));
     if (extra === 'mushrooms' || extra === 'plants') {
       const name = extra === 'plants' ? 'Plant_7_Big' : 'Mushroom_Common';
       const grow = extra === 'plants' ? 1 : 6;
-      const spots = clearSpots(extra === 'plants' ? 26 : 15, 0.7, extra === 'plants' ? 344 : 9).map((s, i): Spot => ({ tint: [0xff5f7f, 0xffa03a, 0xb77bff, 0xff7fc8][i % 4]!, x: s.x, y: height(s.x, s.z) - 0.08, z: s.z, turn: s.turn, size: s.size * grow }));
+      const spots = clearSpots(land, quiet, extra === 'plants' ? 26 : 15, 0.7, extra === 'plants' ? 344 : 9).map((s, i): Spot => ({ tint: [0xff5f7f, 0xffa03a, 0xb77bff, 0xff7fc8][i % 4]!, x: s.x, y: land.height(s.x, s.z) - 0.08, z: s.z, turn: s.turn, size: s.size * grow }));
       object.add(plant(name, spots));
     }
+  }
+
+  private add(extra: Extra): void {
+    const { object, land } = this;
+    if (land) this.grow(extra, land);
     if (extra === 'peaks') {
       ([[-0.8, 210, 58, 58], [-0.3, 230, 66, 74], [0.12, 220, 52, 50], [0.5, 250, 54, 46], [0.78, 240, 60, 62], [1.3, 210, 50, 46], [2.3, 230, 60, 54]] as const).forEach(([turn, out, r, tall]) => {
         const peak = mountain(r, tall, 0xb4ccf6, 0xd6d0f8, 0xffffff);
@@ -263,19 +274,24 @@ export class Extras {
       });
     }
     if (extra === 'volcano') {
-      const cone = mountain(46, 31, 0x9a5fa8, 0xd8708a, 0xff9a4a, 0.24);
-      cone.position.add(far(0.52, 240));
-      const glow = new THREE.Mesh(new THREE.CircleGeometry(11.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffdc5a, fog: false }));
-      glow.position.copy(cone.position).setY(28);
+      const crag = land?.plan.crag;
+      const [r, tall] = crag ? [crag.r, crag.tall] : [46, 31];
+      const size = r / 46;
+      const at = crag ? new THREE.Vector3(crag.x, 0, crag.z) : far(0.52, 240);
+      const cone = mountain(r, tall, 0x9a5fa8, 0xd8708a, 0xff9a4a, 0.24);
+      cone.position.x += at.x;
+      cone.position.z += at.z;
+      const glow = new THREE.Mesh(new THREE.CircleGeometry(11.5 * size, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffdc5a, fog: false }));
+      glow.position.copy(at).setY(tall - 2 - size);
       object.add(cone, glow);
-      const top = far(0.52, 240, 30);
       let next = 0;
       this.living.push((dt) => {
         next -= dt;
         if (next > 0) return;
         next = 0.22;
-        const side = range(Math.random, -7, 7);
-        this.bits?.add({ at: top.clone().setX(top.x + side), going: [side * 0.25, range(Math.random, 9, 15), 0], color: [0xffe066, 0xff9a3a, 0xffc0a0][Math.floor(Math.random() * 3)]!, size: range(Math.random, 7, 13), life: 3.4, shape: 'puff', grow: 0.9, pull: -2 });
+        const side = range(Math.random, -7, 7) * size;
+        const swell = Math.max(size, 0.3);
+        this.bits?.add({ at: at.clone().add(new THREE.Vector3(side, tall - 1, 0)), going: [side * 0.25, range(Math.random, 9, 15) * swell, 0], color: [0xffe066, 0xff9a3a, 0xffc0a0][Math.floor(Math.random() * 3)]!, size: range(Math.random, 7, 13) * swell, life: 3.4, shape: 'puff', grow: 0.9, pull: -2 * swell });
       });
     }
     if (extra === 'planets') {
@@ -293,9 +309,9 @@ export class Extras {
     }
     if (extra === 'clouds') {
       const clouds = Array.from({ length: 13 }, (_, i) => {
-        const cloud = cloudPuff(range(makeRng(i + 40), 2.6, 5.4), i);
+        const cloud = cloudPuff(range(makeRng(i + 40), 4, 7.6), i);
         const turn = (i / 13) * 6.28;
-        cloud.position.set(Math.sin(turn) * (34 + (i % 3) * 13), 2 + (i % 4) * 4.2, Math.cos(turn) * (34 + (i % 3) * 13));
+        cloud.position.set(Math.sin(turn) * (60 + (i % 3) * 13), 2 + (i % 4) * 4.2, Math.cos(turn) * (60 + (i % 3) * 13));
         cloud.rotation.y = turn;
         object.add(cloud);
         return cloud;
@@ -313,7 +329,7 @@ export class Extras {
         const fish = new Fish(kind, PAINTS[kind][i % PAINTS[kind].length]!, kind === 'whale' ? 9 : kind === 'ray' ? 2.6 : 1.1, i * 0.3);
         this.fish.push(fish);
         object.add(fish.object);
-        const out = kind === 'whale' ? 44 : 9 + i * 2;
+        const out = kind === 'whale' ? 58 : 12 + i * 3;
         const y = kind === 'whale' ? 19 : 4 + (i % 4) * 1.1;
         const pace = (kind === 'whale' ? 0.05 : 0.14) * (i % 2 ? 1 : -1);
         this.living.push((dt, time) => {

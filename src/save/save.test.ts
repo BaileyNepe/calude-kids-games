@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { WEAR } from '../art/wear';
 import { CAT_CATALOG, catsForLevel, MAX_LEVEL } from './cats';
 import { FIRST_CATS, KEY, OLD_KEY, readSave, SaveBox, type Shelf } from './save';
-import { lighthouseState, OLD_CATS_TO_OPEN, XP, xpToOpen } from './xp';
+import { findById, FINDS } from './finds';
+import { lighthouseState, OLD_CATS_TO_OPEN, oldXpToOpen, worth, xpToOpen } from './xp';
 
 function shelfWith(start: Record<string, string> = {}): Shelf & { items: Map<string, string> } {
   const items = new Map(Object.entries(start));
@@ -54,7 +55,7 @@ describe('the save', () => {
     box.answer('times', true, true);
     box.answer('times', false);
     box.mend();
-    expect(box.get().xp).toBe(XP.right + XP.helped + XP.mended);
+    expect(box.get().xp).toBe(worth(1).right + worth(1).helped + worth(1).mended);
   });
 
   it('opens the next island by passing the challenge, not by finding cats', () => {
@@ -62,7 +63,7 @@ describe('the save', () => {
     for (const { id } of catsForLevel(1)) box.addCat(id);
     expect(box.get().level).toBe(1);
     expect(lighthouseState(box.get())).toBe('collect');
-    for (let i = 0; i < xpToOpen(1) / XP.right; i++) box.answer('times', true);
+    for (let i = 0; i < xpToOpen(1) / worth(1).right; i++) box.answer('times', true);
     expect(box.get().xp).toBe(xpToOpen(1));
     expect(lighthouseState(box.get())).toBe('ready');
     const { stage } = box.get().learner;
@@ -141,6 +142,103 @@ describe('the save', () => {
     box.answer('times', true);
     expect(box.get().learner.skills.times).toMatchObject({ seen: 1, correct: 1 });
     expect(box.get().learner.skills.times!.due).toBeGreaterThan(1000);
+  });
+});
+
+describe('XP on each island', () => {
+  const places = Array.from({ length: MAX_LEVEL - 1 }, (_, i) => i + 1);
+
+  it('grows with every island', () => {
+    for (const place of places) {
+      expect(worth(place + 1).right).toBeGreaterThan(worth(place).right);
+      if (place + 1 < MAX_LEVEL) expect(xpToOpen(place + 1)).toBeGreaterThan(xpToOpen(place));
+    }
+  });
+
+  it('takes 12 to 25 right answers on the newest island', () => {
+    for (const place of places) {
+      const answers = xpToOpen(place) / worth(place).right;
+      expect(answers).toBeGreaterThanOrEqual(12);
+      expect(answers).toBeLessThanOrEqual(25);
+    }
+  });
+
+  it('makes playing the first island a slow way to open a late one', () => {
+    expect(xpToOpen(5) / worth(1).right).toBeGreaterThan(70);
+    expect(xpToOpen(10) / worth(1).right).toBeGreaterThan(400);
+  });
+
+  it('pays for the island you are on, not the newest one', () => {
+    const box = new SaveBox(shelfWith());
+    box.change({ level: 6, place: 1 });
+    box.answer('times', true);
+    expect(box.get().xp).toBe(worth(1).right);
+    box.change({ place: 6, xp: 0 });
+    box.answer('times', true);
+    expect(box.get().xp).toBe(worth(6).right);
+  });
+
+  it('keeps the same share of the bar from a save made before the change', () => {
+    const half = JSON.stringify({ version: 1, cats: [], level: 4, xp: oldXpToOpen(4) / 2 });
+    const shelf = shelfWith({ [KEY]: half });
+    expect(readSave(shelf).xp).toBe(xpToOpen(4) / 2);
+    new SaveBox(shelf).earn(1);
+    expect(readSave(shelf).xp).toBe(xpToOpen(4) / 2);
+  });
+});
+
+describe('hidden decorations', () => {
+  const collar = FINDS.find((f) => f.slot === 'neck')!;
+  const hat = FINDS.find((f) => f.slot === 'head')!;
+  const owner = (): SaveBox => {
+    const box = new SaveBox(shelfWith());
+    box.addCat('tabby');
+    return box;
+  };
+
+  it('are kept once each', () => {
+    const box = owner();
+    expect(box.discover(hat.id)).toBe(true);
+    expect(box.discover(hat.id)).toBe(false);
+    expect(box.discover('nonsense')).toBe(false);
+    expect(box.get().found).toEqual([hat.id]);
+  });
+
+  it('go on a cat you have, in the right place, once you have found them', () => {
+    const box = owner();
+    box.dressCat('tabby', 'head', hat.id);
+    expect(box.get().outfits).toEqual({});
+    box.discover(hat.id);
+    box.discover(collar.id);
+    box.dressCat('tabby', 'neck', hat.id);
+    box.dressCat('grey', 'head', hat.id);
+    expect(box.get().outfits).toEqual({});
+    box.dressCat('tabby', 'head', hat.id);
+    box.dressCat('tabby', 'neck', collar.id);
+    expect(box.get().outfits).toEqual({ tabby: { head: hat.id, neck: collar.id } });
+    box.dressCat('tabby', 'head', null);
+    box.dressCat('tabby', 'neck', null);
+    expect(box.get().outfits).toEqual({});
+  });
+
+  it('come back after a reload, without anything that was never found', () => {
+    const shelf = shelfWith({ [KEY]: JSON.stringify({ version: 2, cats: ['tabby'], found: [hat.id, 'junk', hat.id], outfits: { tabby: { head: hat.id, neck: collar.id }, grey: { head: hat.id } }, luck: 5 }) });
+    expect(readSave(shelf)).toMatchObject({ found: [hat.id], outfits: { tabby: { head: hat.id } }, luck: 5 });
+    expect(readSave(shelf).outfits.grey).toBeUndefined();
+  });
+
+  it('hide in the same place each time for one player, and somewhere else for another', () => {
+    const shelf = shelfWith();
+    const box = new SaveBox(shelf, Date.now, () => 0.3);
+    box.earn(1);
+    expect(new SaveBox(shelf).get().luck).toBe(box.get().luck);
+    expect(new SaveBox(shelfWith(), Date.now, () => 0.7).get().luck).not.toBe(box.get().luck);
+  });
+
+  it('have three on every island, each with its own name', () => {
+    for (let place = 1; place <= MAX_LEVEL; place++) expect(FINDS.filter((f) => f.place === place), `island ${place}`).toHaveLength(3);
+    expect(new Set(FINDS.map((f) => f.name)).size).toBe(FINDS.length);
+    for (const { id } of FINDS) expect(findById(id)?.id).toBe(id);
   });
 });
 

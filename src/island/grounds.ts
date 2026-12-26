@@ -3,10 +3,10 @@ import { BED_TOP, makeBed } from '../art/bed';
 import { plant, type Spot } from '../art/nature';
 import { assemble } from '../art/places';
 import { makeRng, range } from '../engine/math';
-import { GARDEN, height, POND } from './land';
+import { outside, POND_SIZE, STONES, type Box, type Land } from './land';
 import type { Theme } from './themes';
 
-export function makePatch({ tufts }: Theme): THREE.Group {
+export function makePatch({ tufts }: Theme, land: Land, plot: Box): THREE.Group {
   const group = new THREE.Group();
   const kinds: Record<string, Spot[]> = { Flower_3_Single: [], Flower_4_Single: [], Bush_Common_Flowers: [] };
   const names = Object.keys(kinds);
@@ -28,14 +28,15 @@ export function makePatch({ tufts }: Theme): THREE.Group {
     { name: 'FarmCrate_Carrot', x: -3.35, z: 2.8, turn: 0.3, size: 0.95 },
     { name: 'Barrel', x: -3.3, z: -2.55, size: 0.85 },
   ]));
-  group.position.set(GARDEN.x, height(GARDEN.x, GARDEN.z) - 0.04, GARDEN.z);
-  group.rotation.y = GARDEN.turn;
+  group.position.set(plot.x, land.height(plot.x, plot.z) - 0.04, plot.z);
+  group.rotation.y = plot.turn;
   return group;
 }
 
 export const STONE_GAP = 1.12;
 
-export function makePond({ tufts }: Theme): THREE.Group {
+export function makePond({ tufts }: Theme, land: Land): THREE.Group {
+  const { pond } = land;
   const group = new THREE.Group();
   const rng = makeRng(5);
   const stone = new THREE.MeshStandardMaterial({ color: 0xd9cfe6, roughness: 0.95 });
@@ -43,7 +44,7 @@ export function makePond({ tufts }: Theme): THREE.Group {
   const stones = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.47, 0.54, 0.5, 9), stone, count);
   const place = new THREE.Object3D();
   for (let i = 0; i < count; i++) {
-    place.position.set((i - (count - 1) / 2) * STONE_GAP, POND.top - 0.25, range(rng, -0.08, 0.08));
+    place.position.set(range(rng, -0.08, 0.08), STONES.top - 0.25, (i - (count - 1) / 2) * STONE_GAP);
     place.rotation.y = rng() * 6;
     place.scale.set(range(rng, 0.95, 1.08), 1, range(rng, 0.95, 1.08));
     place.updateMatrix();
@@ -52,14 +53,17 @@ export function makePond({ tufts }: Theme): THREE.Group {
   stones.castShadow = stones.receiveShadow = true;
   const reeds: Spot[] = Array.from({ length: 30 }, () => {
     const turn = rng() * Math.PI * 2;
-    const out = POND.r + range(rng, -0.1, 0.5);
+    const out = POND_SIZE + range(rng, -0.1, 0.5);
     return { x: Math.cos(turn) * out, z: Math.sin(turn) * out, turn: rng() * 6, size: range(rng, 0.35, 0.55), tint: tufts[Math.floor(rng() * tufts.length)]! };
-  }).filter(({ z }) => Math.abs(z) > 1.1).map((spot) => ({ ...spot, y: height(POND.x + spot.x, POND.z + spot.z) - 0.03 }));
+  }).filter(({ x }) => Math.abs(x) > 1.1).map((spot) => {
+    const { x, z } = outside(pond, spot.x, spot.z);
+    return { ...spot, y: land.height(x, z) - 0.03 };
+  });
   const pads = new THREE.InstancedMesh(new THREE.CircleGeometry(0.34, 22, 0.25, Math.PI * 2 - 0.5).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4fbf6a, roughness: 0.6 }), 9);
   for (let i = 0; i < 9; i++) {
     const [turn, out] = [i * 0.7 + 0.35, range(rng, 1.6, 2.7)];
     place.position.set(Math.cos(turn) * out, 0.075, Math.sin(turn) * out);
-    if (Math.abs(place.position.z) < 0.95) place.position.z = Math.sign(place.position.z || 1) * range(rng, 1.1, 2);
+    if (Math.abs(place.position.x) < 0.95) place.position.x = Math.sign(place.position.x || 1) * range(rng, 1.1, 2);
     place.rotation.y = rng() * 6;
     place.scale.setScalar(range(rng, 0.7, 1.25));
     place.updateMatrix();
@@ -67,6 +71,7 @@ export function makePond({ tufts }: Theme): THREE.Group {
   }
   pads.renderOrder = 2;
   group.add(stones, plant('Grass_Wispy_Short', reeds, false), pads);
-  group.position.set(POND.x, 0, POND.z);
+  group.position.set(pond.x, 0, pond.z);
+  group.rotation.y = pond.turn;
   return group;
 }

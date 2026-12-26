@@ -66,7 +66,7 @@ export class Garden extends Rounds<Bed> {
     this.light = daylight(this.scene, stage.renderer, 7, theme);
     this.scene.add(makeMeadow(theme, 5, 5, 0.6), fence(), this.sparks.object);
     this.person = new Person(look);
-    this.cat = new Cat(buddy.look, buddy.id);
+    this.cat = new Cat(buddy.look, buddy.id, buddy.outfit);
     this.cat.play('sit');
     this.scene.add(this.person.object, this.cat.object);
     this.begin(0);

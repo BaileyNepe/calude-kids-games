@@ -1,8 +1,9 @@
 import type { Rat } from './rational';
+import type { Story } from './story';
 
 export type Level = 1 | 2 | 3;
 export type Strand = 'First steps' | 'Number' | 'Fractions' | 'Proportion' | 'Algebra' | 'Shape' | 'Measure' | 'Data';
-export type Thing = 'shell' | 'star' | 'fish' | 'apple' | 'flower';
+export type Thing = 'shell' | 'star' | 'fish' | 'apple' | 'flower' | 'acorn' | 'snowflake' | 'planet' | 'moon' | 'banana' | 'cactus' | 'sweet' | 'gem' | 'cloud';
 export type FlatShape = 'circle' | 'triangle' | 'square' | 'rectangle' | 'pentagon' | 'hexagon' | 'octagon';
 export type SolidShape = 'cube' | 'cuboid' | 'sphere' | 'cylinder' | 'cone' | 'pyramid';
 
@@ -59,7 +60,7 @@ export interface Skill {
   strand: Strand;
   ages: readonly [number, number, number];
   last?: number;
-  make(level: Level, rng: () => number): Draft;
+  make(level: Level, rng: () => number, story: Story): Draft;
 }
 
 export interface Choice {

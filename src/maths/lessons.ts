@@ -2,6 +2,7 @@ import { ideaFor } from './ideas';
 import { pitch, topicsOn, type Learner } from './learner';
 import { answerText, makeQuestion } from './questions';
 import { skillById } from './skills';
+import { PLAIN_STORY, type Story } from './story';
 import { pick, type Rng } from './tools';
 import type { Level, Question } from './types';
 
@@ -25,9 +26,9 @@ const family = (q: Question): string => `${q.kind}|${outline(q.hint)}|${ideaFor(
 const face = (q: Question): string => JSON.stringify([q.prompt, q.picture, q.kind === 'mistake' && q.lines, q.kind === 'order' && answerText(q)]);
 export const sameQuestion = (a: Question, b: Question): boolean => face(a) === face(b);
 
-export function makeLesson(skill: string, level: Level, rng: Rng = Math.random): Lesson {
-  const example = makeQuestion(skill, level, rng);
-  const others = Array.from({ length: TRIES }, () => makeQuestion(skill, level, rng)).filter((q) => !sameQuestion(q, example));
+export function makeLesson(skill: string, level: Level, rng: Rng = Math.random, story: Story = PLAIN_STORY): Lesson {
+  const example = makeQuestion(skill, level, rng, story);
+  const others = Array.from({ length: TRIES }, () => makeQuestion(skill, level, rng, story)).filter((q) => !sameQuestion(q, example));
   const fresh = others.filter((q) => q.kind === 'mistake' || answerText(q) !== answerText(example));
   const alike = fresh.filter((q) => family(q) === family(example));
   const turn = alike.find((q) => method(q) === method(example)) ?? alike[0] ?? fresh[0] ?? others[0];
