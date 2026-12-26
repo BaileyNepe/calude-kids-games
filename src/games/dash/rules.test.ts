@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeRng } from '../../engine/math';
 import { makeQuestion } from '../../maths/questions';
 import { levelsOf, SKILLS } from '../../maths/skills';
-import { GATES, gateCoins, gatesFor, LANES, makeRun, nearest, steer } from './rules';
+import { GATES, gateCoins, gatesFor, LANES, makeRun, nearest, raceWinner, steer, type Racer } from './rules';
 
 describe('the course', () => {
   it('always leaves a way through', () => {
@@ -54,5 +54,37 @@ describe('the gates', () => {
     expect(at(0)).toBeGreaterThan(at(1));
     expect(at(1)).toBeGreaterThanOrEqual(at(2));
     expect(at(2)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('a race', () => {
+  const rng = makeRng(6);
+  const racer = (first: boolean): Racer => {
+    const clean = Math.floor(rng() * (GATES + 1));
+    return { clean, mended: Math.floor(rng() * (GATES - clean + 1)), stars: Math.floor(rng() * 40), first };
+  };
+
+  it('has the same result on both screens', () => {
+    const mirror = { me: 'friend', friend: 'me', both: 'both' } as const;
+    for (let i = 0; i < 300; i++) {
+      const [a, b] = [racer(i % 2 === 0), racer(i % 2 === 1)];
+      expect(raceWinner(b, a)).toBe(mirror[raceWinner(a, b)!]);
+    }
+  });
+
+  it('goes to the better answers, however fast or starry the other was', () => {
+    const quick = { stars: 40, first: true };
+    const slow = { stars: 0, first: false };
+    expect(raceWinner({ clean: 8, mended: 0, ...slow }, { clean: 7, mended: 1, ...quick })).toBe('me');
+    expect(raceWinner({ clean: 5, mended: 1, ...slow }, { clean: 5, mended: 0, ...quick })).toBe('me');
+  });
+
+  it('goes to the one who finished first when the answers and stars are level', () => {
+    expect(raceWinner({ clean: 6, mended: 1, stars: 3, first: true }, { clean: 6, mended: 1, stars: 3, first: false })).toBe('me');
+  });
+
+  it('is a tie when both did exactly the same', () => {
+    const one = racer(true);
+    expect(raceWinner(one, { ...one })).toBe('both');
   });
 });

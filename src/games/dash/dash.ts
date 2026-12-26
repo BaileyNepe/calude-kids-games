@@ -8,7 +8,7 @@ import { Cell } from '../../engine/cell';
 import { Input } from '../../engine/input';
 import { frame } from '../../engine/frame';
 import { daylight } from '../../engine/light';
-import { clamp, damp, range } from '../../engine/math';
+import { clamp, damp, makeRng, range, type Rng } from '../../engine/math';
 import { Particles } from '../../engine/particles';
 import { sound } from '../../engine/sound';
 import { disposeScene, type Stage, type World } from '../../engine/stage';
@@ -19,16 +19,26 @@ import type { Cat as CatCard } from '../../save/cats';
 import { askAbout, nextTopic } from '../../save/ask';
 import type { SaveBox } from '../../save/save';
 import type { Theme } from '../../island/themes';
-import { FIRST_ROW, gateCoins, GATES, gatesFor, LANES, makeRun, nearest, ROW_GAP, steer, type Lane } from './rules';
+import { START, type Match, type Winner } from '../../live/match';
+import type { Mark } from '../../live/protocol';
+import { Partner } from '../partner';
+import { FIRST_ROW, gateCoins, GATES, gatesFor, LANES, makeRun, nearest, raceWinner, ROW_GAP, steer, type Lane } from './rules';
 import { Sea } from './sea';
 
 const WIDE = 3.7;
 const CRUISE = 14;
 const LEAP = 7.4;
 const FALL = 16;
+const LEG = 98;
+const STALLED = 0.9;
+const APART = 2.6;
+const COUNT = 3.6;
+const LATE = 6;
+const STALE = 0.35;
+const PATIENCE = 45;
 const TINTS = [0xff6fa8, 0xffc21f, 0x25c2b9] as const;
 
-export type Phase = 'run' | 'ask' | 'leap' | 'card' | 'learn' | 'finale' | 'done';
+export type Phase = 'ready' | 'run' | 'ask' | 'leap' | 'card' | 'learn' | 'finale' | 'wait' | 'done';
 
 export interface DashView {
   phase: Phase;
@@ -65,6 +75,18 @@ interface Star {
   object: THREE.Mesh;
   lane: Lane;
 }
+
+interface Rival {
+  partner: Partner;
+  dolphin: Fish;
+  ride: THREE.Group;
+  at: number;
+  mark: Mark;
+  rate: number;
+  age: number;
+}
+
+const over = (phase: Phase): boolean => phase === 'finale' || phase === 'wait' || phase === 'done';
 
 const laneX = (lane: number): number => (lane - 1) * WIDE;
 
@@ -104,6 +126,14 @@ export class Dash implements World {
   private lastSkill: string | undefined;
   private wake = 0;
   private show = 0;
+  private legZ = 0;
+  private along = 0;
+  private mended = 0;
+  private caught = 0;
+  private count = COUNT;
+  private late = LATE;
+  private readonly course: Rng;
+  private readonly rival: Rival | null;
 
   constructor(
     stage: Stage,
@@ -111,7 +141,9 @@ export class Dash implements World {
     look: Look,
     buddy: CatCard,
     theme: Theme,
+    readonly match: Match | null = null,
   ) {
+    this.course = match ? makeRng(match.seed) : Math.random;
     this.input = new Input(stage.renderer.domElement);
     this.scene.fog = new THREE.Fog(theme.sky.glow, 90, 215);
     this.light = daylight(this.scene, stage.renderer, 16, theme);
@@ -131,14 +163,9 @@ export class Dash implements World {
     this.rider.play('drive', 0);
     this.cat = new Cat(buddy.look, buddy.id, buddy.outfit);
     this.cat.play('sit');
-    this.dolphin.object.rotation.y = Math.PI;
-    this.rider.object.rotation.y = Math.PI;
-    this.cat.object.rotation.y = Math.PI;
-    this.rider.object.position.set(0, 0.06, 0.1);
-    this.cat.object.position.set(0, 0.36, -1.5);
-    this.cat.object.scale.setScalar(0.85);
-    this.ride.add(this.dolphin.object, this.rider.object, this.cat.object);
+    this.mount(this.ride, this.dolphin, this.rider, this.cat);
     this.scene.add(this.sea.object, this.ride, this.sparks.object);
+    this.rival = match && this.addRival(match);
     for (const friend of this.friends) {
       friend.object.visible = false;
       this.scene.add(friend.object);
@@ -146,12 +173,34 @@ export class Dash implements World {
     this.input.onAction = () => this.leap();
     this.input.onTap = (x, y) => this.tap(x, y);
     this.newLeg();
+    if (match) this.view.patch({ phase: 'ready', message: `Waiting for ${match.friend.name}` });
+  }
+
+  private mount(ride: THREE.Group, dolphin: Fish, rider: Person, cat: Cat): void {
+    for (const { object } of [dolphin, rider, cat]) object.rotation.y = Math.PI;
+    rider.object.position.set(0, 0.06, 0.1);
+    cat.object.position.set(0, 0.36, -1.5);
+    cat.object.scale.setScalar(0.85);
+    ride.add(dolphin.object, rider.object, cat.object);
+  }
+
+  private addRival({ friend }: Match): Rival {
+    const partner = new Partner(friend, 0.34);
+    const rival: Rival = { partner, dolphin: new Fish('dolphin', PAINTS.dolphin[0]!, 3.5, 0.6), ride: new THREE.Group(), at: 0, mark: START, rate: 0, age: 0 };
+    partner.person.play('drive', 0);
+    partner.cat.play('sit');
+    this.mount(rival.ride, rival.dolphin, partner.person, partner.cat);
+    rival.ride.position.x = APART;
+    rival.ride.visible = false;
+    this.scene.add(rival.ride);
+    return rival;
   }
 
   private newLeg(): void {
     const leg = this.view.get().passed;
     this.clear();
-    const rows = makeRun(leg, Math.random);
+    const rows = makeRun(leg, this.course);
+    this.legZ = this.z;
     rows.forEach((row, i) => {
       const z = this.z - FIRST_ROW - i * ROW_GAP - (leg === 0 ? 10 : 0);
       if (row.kind === 'bar') this.addBar(z);
@@ -335,6 +384,7 @@ export class Dash implements World {
     if (correct) {
       const earned = gateCoins({ misses, hinted, seconds: this.clock });
       const first = gate.choice !== null && misses === 0 && !hinted;
+      if (gate.choice && !first) this.mended++;
       this.rush = 1.3;
       sound.play('right');
       this.sparks.burst(at, 60, [0xff6fa8, 0xffd23e, 0x5fe0d8, 0xb48bf0, 0xffffff], 'star', 0.42, 7, 1.3, -4);
@@ -372,10 +422,12 @@ export class Dash implements World {
   answered(clean: boolean): void {
     const { coins } = this.view.get();
     const earned = gateCoins({ misses: clean ? 0 : 1, hinted: false, seconds: this.clock });
+    if (!clean) this.mended++;
     this.view.patch({ phase: 'leap', question: null, coins: coins + earned, clean: this.view.get().clean + (clean ? 1 : 0), misses: 2 });
   }
 
   carryOn(): void {
+    if (this.view.get().phase === 'wait') return this.end();
     if (this.view.get().phase !== 'learn') return;
     this.view.patch({ phase: 'run', question: null, message: '', right: null });
     this.next();
@@ -387,13 +439,71 @@ export class Dash implements World {
     this.show = 0;
     for (const friend of this.friends) friend.object.visible = true;
     sound.play('win');
-    this.wait = {
-      left: 4,
-      then: () => {
-        this.view.patch({ phase: 'done' });
-        this.onDone?.(this.view.get().coins, this.view.get().clean);
-      },
-    };
+    this.wait = { left: 4, then: () => (this.match?.waiting ? this.waitForFriend() : this.end()) };
+  }
+
+  private waitForFriend(): void {
+    this.view.patch({ phase: 'wait' });
+    this.wait = { left: PATIENCE, then: () => this.end() };
+  }
+
+  private end(): void {
+    this.wait = null;
+    this.view.patch({ phase: 'done' });
+    this.onDone?.(this.view.get().coins, this.view.get().clean);
+  }
+
+  get won(): Winner {
+    const { friend, first } = this.match?.view.get() ?? {};
+    if (!friend?.over || !first) return null;
+    const { clean } = this.view.get();
+    return raceWinner({ clean, mended: this.mended, stars: this.caught, first: first === 'me' }, { ...friend, first: first === 'friend' });
+  }
+
+  private countIn(dt: number): void {
+    const { friend, gone } = this.match!.view.get();
+    if (!friend && !gone && (this.late -= dt) > 0) return;
+    const before = Math.ceil(this.count);
+    this.count -= dt;
+    const left = Math.ceil(this.count);
+    if (this.count <= 0) {
+      sound.play('splash');
+      this.view.patch({ phase: 'run', message: '' });
+    } else if (left !== before || this.view.get().message.length > 1) {
+      if (left <= 3) sound.play('step');
+      this.view.patch({ message: left > 3 ? 'Ready?' : String(left) });
+    }
+  }
+
+  private race(dt: number, time: number): void {
+    const { match, rival } = this;
+    if (!match || !rival) return;
+    const { phase, passed, clean, right } = this.view.get();
+    const leg = right && phase === 'run' ? 1 : clamp((this.legZ - this.z) / (this.legZ - this.gateZ), 0, STALLED);
+    this.along = over(phase) ? GATES : Math.max(this.along, Math.min(passed + leg, GATES));
+    match.tell({ at: this.along, x: this.x, y: this.y, n: passed, clean, mended: this.mended, stars: this.caught, over: over(phase) });
+    const { friend, gone } = match.view.get();
+    rival.age += dt;
+    if (friend && friend !== rival.mark) {
+      rival.rate = clamp((friend.at - rival.mark.at) / Math.max(rival.age, 0.05), 0, 0.3);
+      rival.mark = friend;
+      rival.age = 0;
+    }
+    const { mark } = rival;
+    const rate = rival.age < STALE && !mark.over ? rival.rate : 0;
+    rival.at = damp(rival.at + rate * dt, mark.at + rate * rival.age, 4, dt);
+    const ahead = (rival.at - this.along) * LEG;
+    const apart = APART + Math.max(0, -ahead) * 0.5;
+    const beside = ahead > -10 && ahead < 4 && Math.abs(mark.x - this.x) < apart;
+    const x = beside ? this.x + (this.x > 0.5 ? -apart : apart) : mark.x;
+    const { position, rotation } = rival.ride;
+    const drift = x - position.x;
+    position.set(damp(position.x, x, 6, dt), damp(position.y, mark.y + Math.sin(time * 1.9 + 1) * 0.07 - 0.16, 12, dt), this.z - ahead);
+    rotation.set(0, clamp(-drift * 0.2, -0.3, 0.3), clamp(-drift * 0.2, -0.3, 0.3));
+    rival.ride.visible = friend !== null && ahead > -4.5 && (!gone || mark.over);
+    rival.dolphin.update(dt, 1.4);
+    rival.partner.person.play(mark.over ? 'cheer' : 'drive', 0.2);
+    rival.partner.update(dt);
   }
 
   private splash(count: number): void {
@@ -405,8 +515,9 @@ export class Dash implements World {
     const far = this.z - this.gateZ;
     if (phase === 'ask' || phase === 'card') return clamp((far - this.hold) * 1.5, 0, CRUISE);
     if (phase === 'leap') return 21;
+    if (phase === 'ready') return 0;
     if (phase === 'learn') return 2.5;
-    if (phase === 'finale') return 11;
+    if (over(phase)) return 11;
     return CRUISE + (this.rush > 0 ? 9 : 0) + this.view.get().passed * 0.35;
   }
 
@@ -444,7 +555,10 @@ export class Dash implements World {
       }
     }
     if (now.phase === 'run' && !this.wait && this.gates.length === 0 && this.z < this.asked) this.ask();
+    if (now.phase === 'ready') this.countIn(dt);
+    if (now.phase === 'wait' && !this.match?.waiting) this.end();
     this.meet(from);
+    this.race(dt, time);
 
     if (this.wait) {
       this.wait.left -= dt;
@@ -459,7 +573,7 @@ export class Dash implements World {
     this.ride.position.set(this.x + Math.sin(time * 26) * this.wobble * 0.12, this.y + swell - 0.16, this.z);
     this.ride.rotation.set(clamp(this.rise * 0.055, -0.5, 0.45) + swell * 0.5, -this.lean * 0.6, -this.lean * 0.55 + Math.sin(time * 22) * this.wobble * 0.1, 'YXZ');
     this.dolphin.update(dt, 0.5 + this.speed * 0.09);
-    this.rider.play(now.phase === 'finale' || (now.right === true && this.rush > 0) ? 'cheer' : 'drive', 0.2);
+    this.rider.play(over(now.phase) || (now.right === true && this.rush > 0) ? 'cheer' : 'drive', 0.2);
     this.rider.update(dt);
     this.cat.update(dt);
 
@@ -477,7 +591,7 @@ export class Dash implements World {
       gate.object.position.y = Math.sin(time * 1.8 + gate.lane) * 0.05 + (chosen ? Math.sin(time * 5) * 0.05 : 0);
     }
     for (const { object } of this.stars) object.rotation.y = time * 2.6 + object.position.z;
-    if (now.phase === 'finale') this.party(dt, time);
+    if (over(now.phase)) this.party(dt, time);
     this.sparks.update(dt);
     this.sea.follow(this.z);
     this.look(dt);
@@ -493,6 +607,7 @@ export class Dash implements World {
       this.sparks.burst(object.position, 8, [0xffd23e, 0xfff3a8], 'star', 0.32, 2.6, 0.6, 0);
       object.removeFromParent();
       sound.play('coin');
+      this.caught++;
       this.view.patch({ coins: this.view.get().coins + 1 });
       return false;
     });
@@ -550,6 +665,8 @@ export class Dash implements World {
     this.cat.dispose();
     this.dolphin.dispose();
     for (const friend of this.friends) friend.dispose();
+    this.rival?.partner.dispose();
+    this.rival?.dolphin.dispose();
     this.starShape.dispose();
     this.gold.dispose();
     this.light.dispose();

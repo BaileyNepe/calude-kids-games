@@ -1,4 +1,5 @@
 import type { Rng } from '../../engine/math';
+import type { Winner } from '../../live/match';
 import { choices } from '../../maths/questions';
 import type { Choice, Picture, Question } from '../../maths/types';
 
@@ -58,4 +59,21 @@ export interface Passed {
 export function gateCoins({ misses }: Passed): number {
   if (misses === 0) return 10;
   return misses === 1 ? 5 : 0;
+}
+
+export interface Racer {
+  clean: number;
+  mended: number;
+  stars: number;
+  first: boolean;
+}
+
+export function raceScore({ clean, mended, stars, first }: Racer): number {
+  return clean * 20 + mended * 10 + Math.min(stars, 5) + (first ? 4 : 0);
+}
+
+export function raceWinner(mine: Racer, theirs: Racer): Winner {
+  const ahead = raceScore(mine) - raceScore(theirs);
+  if (ahead === 0) return 'both';
+  return ahead > 0 ? 'me' : 'friend';
 }

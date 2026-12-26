@@ -13,6 +13,7 @@ import { BlockFace } from './block-face';
 import { Icon } from './icons';
 import { Maths } from './maths';
 import { Button } from './parts';
+import { Crossing } from './together';
 import { Dial, Hold, RoundFrame, useKeys, type Playing } from './rounds';
 
 const PLANKS = ['#ff9cc2', '#8fd3ff', '#ffd76a', '#a7e08a', '#c6a5ff'];
@@ -50,15 +51,21 @@ export function PostScreen({ world, save, onLeave }: Playing<Post>): ReactNode {
 }
 
 export function BridgeScreen({ world, save, onLeave }: Playing<Bridge>): ReactNode {
-  const { puzzle, round } = useCell(world.view);
+  const { puzzle, round, coins } = useCell(world.view);
   const picked = useCell(world.picked);
   const busy = useCell(world.busy);
+  const { match } = world;
+  const mine = useCell(world.mine);
   useKeys((key) => {
     if (/^[1-5]$/.test(key)) world.toggle(Number(key) - 1);
     else if (key === 'Enter') world.build();
   });
   return (
-    <RoundFrame world={world} save={save} onLeave={onLeave} title={`Gap ${round + 1} of ${world.total}`} how="Tap planks to load the sled. Then build the bridge." count="gaps crossed" finish="You reached the top!" asks="A question to cross">
+    <RoundFrame
+      world={world} save={save} onLeave={onLeave} how="Tap planks to load the sled. Then build the bridge." count="gaps crossed" asks="A question to cross"
+      title={match ? `Your gap ${round + 1}` : `Gap ${round + 1} of ${world.total}`} finish={match ? 'The bridge is finished!' : 'You reached the top!'}
+      tally={match && <Crossing match={match} mine={mine} total={world.total} coins={coins} />}
+    >
       <div className="controls potion">
         <div className="planks">
           {puzzle?.planks.map(({ name }, i) => (

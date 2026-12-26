@@ -10,6 +10,7 @@ import { range } from '../engine/math';
 import { Particles, type Shape } from '../engine/particles';
 import { disposeScene, type Stage } from '../engine/stage';
 import type { Theme } from '../island/themes';
+import type { Match } from '../live/match';
 import type { Level } from '../maths/types';
 import type { Cat as CatCard } from '../save/cats';
 import type { SaveBox } from '../save/save';
@@ -22,6 +23,7 @@ export interface Kit {
   look: Look;
   buddy: CatCard;
   theme: Theme;
+  match?: Match | undefined;
 }
 
 interface Game<P extends Puzzle> {
@@ -56,7 +58,7 @@ export abstract class Workshop<P extends Puzzle> extends Rounds<P> {
   protected short = false;
   protected readonly heart = new THREE.Vector3(0, 2, 0);
   private readonly timers: { left: number; then: () => void }[] = [];
-  private party = 0;
+  protected party = 0;
 
   constructor({ stage, save, look, buddy, theme }: Kit, { rounds, levels, make, pause, reach = 9, fov = 36 }: Game<P>) {
     super(save, rounds, levels, make, pause);

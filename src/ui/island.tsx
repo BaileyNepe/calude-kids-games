@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useCell } from '../engine/cell';
+import { sound } from '../engine/sound';
 import type { Game } from '../game';
 import type { Door } from '../island/doors';
 import type { Walk } from '../island/walk';
@@ -13,6 +14,7 @@ import { Icon } from './icons';
 import { GAME_NAMES } from './names';
 import { Button, Stick } from './parts';
 import { Talking } from './talk';
+import { Together } from './together';
 
 const PLACES: Record<Door, { name: string; go: string }> = {
   dive: { name: GAME_NAMES.dive, go: 'Dive for treasure' },
@@ -104,8 +106,9 @@ function Signs({ world }: { world: Walk }): ReactNode {
 }
 
 export function IslandScreen({ world, game }: { world: Walk; game: Game }): ReactNode {
-  const { near, friend, chat, cat, owner, news, cover, prize } = useCell(world.view);
+  const { near, friend, chat, cat, owner, news, cover, prize, player, choosing } = useCell(world.view);
   const { others } = useCell(game.live.view);
+  const invite = useCell(game.live.invite);
   const save = useCell(game.save);
   const state = lighthouseState(save);
   const first = GAMES.every((g) => save.finished[g] === 0);
@@ -136,15 +139,17 @@ export function IslandScreen({ world, game }: { world: Walk; game: Game }): Reac
       </div>
       <Stick input={world.input} />
       <Acts world={world} game={game} />
+      <Together world={world} game={game} />
       <div className="prompt-bar" aria-live="polite">
-        {news && <p className="speech news"><Icon.cat />{news}</p>}
-        {first && !walked && !friend && !near && !cover ? <p className="tip"><span className="for-mouse">Walk with the arrow keys, or click where you want to go.</span><span className="for-touch">Tap where you want to go, or use the stick.</span></p>
-          : near || cover || friend || pal ? (
+        {news && <p className="speech news">{news.cat && <Icon.cat />}{news.text}</p>}
+        {invite || choosing ? null : first && !walked && !player && !friend && !near && !cover ? <p className="tip"><span className="for-mouse">Walk with the arrow keys, or click where you want to go. Scroll to zoom.</span><span className="for-touch">Tap to walk, or use the stick. Pinch to zoom.</span></p>
+          : near || cover || friend || pal || player ? (
             <div className="prompts">
+              {player && <Button tone="lilac" big onClick={() => { sound.play('tap'); world.choose(player); }}><Icon.pals /><span className="roomy">Play with {player.name}</span><span className="snug">Play together</span></Button>}
               {friend && <Button tone="teal" big onClick={() => world.talk()}><Icon.talk />Talk to {friend.name}</Button>}
               {near ? <Button tone="coral" big onClick={() => world.enter(near)}>{PLACES[near].go}</Button>
                 : cover ? <Button tone="coral" big onClick={() => world.search()}><Icon.search />{COVERS[cover]}</Button>
-                : pal && <Button tone="sun" onClick={() => world.petNearest()}>{owner ? `Pet ${owner}'s cat` : `Pet ${pal.name}`}</Button>}
+                : pal && <Button tone="sun" onClick={() => world.petNearest()}>{owner ? <><span className="roomy">Pet {owner}’s cat</span><span className="snug">Pet their cat</span></> : `Pet ${pal.name}`}</Button>}
             </div>
           ) : null}
       </div>

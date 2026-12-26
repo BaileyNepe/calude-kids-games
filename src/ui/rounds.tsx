@@ -28,10 +28,11 @@ interface FrameProps<P extends Puzzle> extends Playing<Rounds<P>> {
   finish: string;
   asks: string;
   text?: string;
+  tally?: ReactNode;
   children: ReactNode;
 }
 
-export function RoundFrame<P extends Puzzle>({ world, save, onLeave, title, how, count, finish, asks, text, children }: FrameProps<P>): ReactNode {
+export function RoundFrame<P extends Puzzle>({ world, save, onLeave, title, how, count, finish, asks, text, tally, children }: FrameProps<P>): ReactNode {
   const v = useCell(world.view);
   const { readAloud } = useCell(save);
   const { puzzle, question, phase } = v;
@@ -41,7 +42,7 @@ export function RoundFrame<P extends Puzzle>({ world, save, onLeave, title, how,
     <>
       <div className="top-bar">
         {phase === 'done' ? <span /> : <Leave onLeave={onLeave} />}
-        <Tally count={v.round + (phase === 'work' ? 0 : 1)} total={world.total} coins={v.coins} name={count} />
+        {tally ?? <Tally count={v.round + (phase === 'work' ? 0 : 1)} total={world.total} coins={v.coins} name={count} />}
       </div>
       {puzzle && phase !== 'done' && (
         <Order title={title} how={how} text={order} message={v.message} right={v.right} hint={puzzle.hint} steps={puzzle.steps} hinted={v.hinted} misses={v.misses} done={phase !== 'work'} onHint={() => { sound.play('tap'); world.hint(); }} />

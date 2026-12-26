@@ -1,3 +1,4 @@
+import { Pairs } from './pairs';
 import { readMessage, ROOM_SIZE, type FromServer, type Player } from './protocol';
 
 const FIRST = ['Sunny', 'Sparkly', 'Brave', 'Speedy', 'Fluffy', 'Clever', 'Jolly', 'Cosmic', 'Bouncy', 'Lucky', 'Cheeky', 'Dreamy', 'Zippy', 'Golden', 'Minty', 'Starry'];
@@ -23,11 +24,14 @@ export interface Guest {
 export class Rooms {
   private readonly rooms = new Set<Room>();
   private next = 1;
+  readonly pairs: Pairs;
 
   constructor(
     private readonly clock: () => number = Date.now,
     private readonly rng: () => number = Math.random,
-  ) {}
+  ) {
+    this.pairs = new Pairs(clock, rng);
+  }
 
   get size(): number {
     return this.rooms.size;
@@ -51,6 +55,7 @@ export class Rooms {
   }
 
   tick(): void {
+    this.pairs.tick();
     for (const { guests } of this.rooms) {
       const here = [...guests] as Visitor[];
       const moved = here.filter((g) => g.player && g.moved);
@@ -78,7 +83,7 @@ class Visitor implements Guest {
 
   constructor(
     private readonly line: Line,
-    private readonly id: number,
+    readonly id: number,
     private readonly rooms: Rooms,
     private readonly clock: () => number,
   ) {
@@ -112,7 +117,11 @@ class Visitor implements Guest {
     if (this.tired()) return this.line.close();
     const said = readMessage(text);
     if (!said) return;
+    const { pairs } = this.rooms;
+    if (said.t === 'mark') return pairs.mark(this, said.mark);
+    if (said.t === 'quit') return pairs.quit(this);
     if (said.t === 'hi') {
+      pairs.quit(this);
       const { t: _, ...card } = said;
       if (this.player && this.player.house !== card.house) this.hide();
       if (this.room && this.room.place !== card.place) this.stepOut();
@@ -127,6 +136,8 @@ class Visitor implements Guest {
       Object.assign(this.player, { x: said.x, z: said.z, turn: said.turn });
       this.moved = true;
     } else if (said.t === 'do') this.spread({ t: 'do', id: this.id, act: said.act });
+    else if (said.t === 'ask') pairs.ask(this, this.others().find((g) => g.id === said.id), said.game);
+    else if (said.t === 'reply') pairs.reply(this, said.yes);
     else if (said.t === 'pet') {
       if (this.others().some((g) => g.player!.id === said.id)) this.spread({ t: 'pet', id: said.id, by: this.id });
     } else this.hide();
@@ -134,12 +145,14 @@ class Visitor implements Guest {
 
   private hide(): void {
     if (!this.player) return;
+    this.rooms.pairs.hide(this);
     this.spread({ t: 'out', id: this.id });
     this.player = null;
     this.moved = false;
   }
 
   leave(): void {
+    this.rooms.pairs.leave(this);
     this.stepOut();
   }
 

@@ -2,22 +2,29 @@ import * as THREE from 'three';
 import { plant } from '../../art/nature';
 import { ball, box, paint, solid } from '../../art/shape';
 import { Cell } from '../../engine/cell';
-import { damp, makeRng, range } from '../../engine/math';
+import { clamp, damp, makeRng, range } from '../../engine/math';
 import { sound } from '../../engine/sound';
 import { disposeScene } from '../../engine/stage';
 import { erase, writing } from '../../engine/writing';
 import { themeFor } from '../../island/themes';
+import { START, type Match } from '../../live/match';
 import { num } from '../../maths/rational';
+import { Partner } from '../partner';
+import { OTHER_COINS } from '../rounds';
 import { PASTELS, Workshop, type Kit } from '../workshop';
 import { BRIDGE_LEVELS, judgeGap, makeGap, type Gap, type Plank } from './gaps';
 
 export const GAPS = 5;
+export const TOGETHER = 6;
 const MOUNTAIN = 4;
 const WIDE = 7;
 const LEDGE = 5.6;
 const STEP = WIDE + LEDGE;
 const DEEP = 3.4;
 const STAND = LEDGE / 2 - 0.85;
+const MEET = 0.75;
+const [STRIDE, BACKWARDS] = [5.8, 3];
+const CROSS_AFTER = 0.75;
 const SLED = { x: -0.45, y: 0.5, z: -0.4 };
 const SHORT_PLANK = 1.9;
 const THICK = 0.17;
@@ -59,10 +66,10 @@ function ledge(rng: () => number): THREE.Group {
   return group;
 }
 
-function backdrop(): THREE.Group {
+function backdrop(gaps: number): THREE.Group {
   const rng = makeRng(8);
   const group = new THREE.Group();
-  const long = STEP * GAPS;
+  const long = STEP * gaps;
   const [low, high] = [new THREE.Color(0x9db0ec), new THREE.Color(0xffffff)];
   for (let i = 0; i < 17; i++) {
     const tall = range(rng, 15, 27);
@@ -109,19 +116,34 @@ export class Bridge extends Workshop<Gap> {
   private stage = 0;
   private built = false;
   private walk = STAND;
-  private goal = STAND;
+  private ledge = 0;
+  private pull = 0;
   private eye = 0;
+  readonly mine = new Cell(0);
+  private laid = 0;
+  private met = false;
+  private alone = false;
+  readonly match: Match | null;
+  readonly friend: Partner | null;
+  private friendLedge: number;
+  private friendAt: number;
 
   constructor(kit: Kit) {
-    super({ ...kit, theme: themeFor(MOUNTAIN) }, { rounds: GAPS, levels: BRIDGE_LEVELS, make: makeGap, reach: 10, pause: 3 });
+    super({ ...kit, theme: themeFor(MOUNTAIN) }, { rounds: kit.match ? TOGETHER : GAPS, levels: BRIDGE_LEVELS, make: makeGap, reach: 10, pause: 3 });
+    this.match = kit.match ?? null;
+    this.friend = kit.match ? new Partner(kit.match.friend) : null;
+    this.friendLedge = this.total;
+    this.friendAt = this.total * STEP - STAND;
     const rng = makeRng(21);
-    for (let i = 0; i <= GAPS; i++) {
+    for (let i = 0; i <= this.total; i++) {
       const one = ledge(rng);
       one.position.x = i * STEP;
       this.scene.add(one);
     }
-    const pines = Array.from({ length: GAPS + 1 }, (_, i) => ({ x: i * STEP - 1.75, z: -0.75, y: -0.05, turn: i, size: 0.4 + (i % 2) * 0.06, tint: 0xbfe4dc }));
-    this.scene.add(backdrop(), plant('CommonTree_3', pines), this.sled, this.flag());
+    const pines = Array.from({ length: this.total + 1 }, (_, i) => ({ x: i * STEP - 1.75, z: -0.75, y: -0.05, turn: i, size: 0.4 + (i % 2) * 0.06, tint: 0xbfe4dc }));
+    this.scene.add(backdrop(this.total), plant('CommonTree_3', pines), this.sled);
+    if (this.friend) this.scene.add(this.friend.person.object, this.friend.cat.object);
+    else this.scene.add(this.flag());
     this.begin(0);
     this.eye = this.shotAt();
   }
@@ -131,8 +153,24 @@ export class Bridge extends Workshop<Gap> {
     group.add(solid(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 10), 0xffffff, 0, 1.3, 0));
     const cloth = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(1.25, -0.36), new THREE.Vector2(0, -0.76)]);
     group.add(solid(new THREE.ExtrudeGeometry(cloth, { depth: 0.04, bevelEnabled: false }), 0xff5f9f, 0.04, 2.55, 0), solid(ball(0.1), 0xffd23e, 0, 2.66, 0));
-    group.position.set(GAPS * STEP + 0.5, 0, -0.5);
+    group.position.set(this.total * STEP + 0.5, 0, -0.5);
     return group;
+  }
+
+  private get theirs(): number {
+    return this.match?.view.get().friend?.n ?? 0;
+  }
+
+  private get goal(): number {
+    return this.ledge * STEP + (this.met && this.ledge === this.mine.get() ? -MEET : STAND);
+  }
+
+  protected override isLast(round: number): boolean {
+    return round + 1 + this.theirs >= this.total;
+  }
+
+  protected override get played(): number {
+    return this.match ? this.mine.get() : this.total;
   }
 
   private get left(): number {
@@ -147,7 +185,9 @@ export class Bridge extends Workshop<Gap> {
     for (const { label } of this.boards) erase(label);
     this.boards = [];
     this.unmeasure();
-    this.walk = this.goal = this.stage * STEP + STAND;
+    this.ledge = this.stage;
+    this.walk = this.goal;
+    this.pull = -Infinity;
     this.person.play('idle');
     this.cat.play('sit');
     if (!gap) return;
@@ -260,41 +300,101 @@ export class Bridge extends Workshop<Gap> {
 
   protected override celebrate(last: boolean): void {
     super.celebrate(last);
+    this.mine.set(this.mine.get() + 1);
     this.unmeasure();
     this.burst(new THREE.Vector3(this.left + WIDE / 2, 1, 0.4), 30, [0xffd23e, 0xffffff, 0x9fe0ff], 'star');
     if (!this.view.get().puzzle) {
       const mesh = solid(box(WIDE, THICK, 1.5), 0xffd76a, this.left + WIDE / 2, THICK / 2, 0);
       this.scene.add(mesh);
     }
-    this.later(0.75, () => {
+    this.later(CROSS_AFTER, () => {
       this.person.play('run');
       this.cat.play('run');
-      this.goal = (this.stage + 1) * STEP + STAND;
+      this.ledge = this.stage + 1;
     });
+  }
+
+  private layTheirs(): void {
+    this.laid++;
+    const ledge = this.total - this.laid;
+    const at = new THREE.Vector3(ledge * STEP + STEP / 2, THICK / 2, 0);
+    this.scene.add(solid(box(WIDE, THICK, 1.5), 0x7fdcd6, at.x, at.y, at.z));
+    this.burst(at.clone().setY(1), 30, [0x7fdcd6, 0xffffff, 0x9fe0ff], 'star');
+    sound.play('thud');
+    this.friend!.person.play('cheer');
+    this.later(CROSS_AFTER, () => {
+      this.friendLedge = ledge;
+      this.friend!.person.play('run');
+      this.friend!.cat.play('run');
+    });
+  }
+
+  private meet(): void {
+    this.met = true;
+    this.alone = this.match!.view.get().gone;
+    this.party = 5;
+    const { coins, phase } = this.view.get();
+    this.view.patch({ coins: coins + this.laid * OTHER_COINS });
+    if (phase !== 'work') return;
+    this.unmeasure();
+    for (const { mesh, label } of this.boards) {
+      erase(label);
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    }
+    this.boards = [];
+    this.person.play('walk');
+    this.stopEarly(`You met ${this.friend!.name} in the middle!`);
+  }
+
+  private besideFriend(dt: number, on: (x: number) => number): void {
+    const { match, friend } = this;
+    if (!match || !friend) return;
+    match.tell({ ...START, at: this.walk, n: this.mine.get(), clean: this.view.get().clean, over: this.met });
+    while (this.laid < Math.min(this.theirs, this.total - this.mine.get())) this.layTheirs();
+    if (!this.met && this.mine.get() + this.theirs >= this.total) this.meet();
+    const goal = this.friendLedge * STEP + (this.met && this.friendLedge === this.total - this.laid ? MEET : -STAND);
+    const gap = goal - this.friendAt;
+    const moving = Math.abs(gap) > 0.001;
+    this.friendAt += clamp(gap, -dt * STRIDE, dt * BACKWARDS);
+    if (moving && Math.abs(goal - this.friendAt) <= 0.001) {
+      friend.person.play(this.met ? 'cheer' : 'idle');
+      friend.cat.play('sit');
+    }
+    const turn = !moving ? -0.75 : gap < 0 ? -Math.PI / 2 : Math.PI / 2;
+    friend.person.object.position.set(this.friendAt, on(this.friendAt), 0.25);
+    friend.person.object.rotation.y = damp(friend.person.object.rotation.y, turn, 9, dt);
+    const pet = this.friendAt + (moving ? 1.25 : 0.75);
+    friend.cat.object.position.set(pet, on(pet), moving ? 0.25 : 0.95);
+    friend.cat.object.rotation.y = friend.person.object.rotation.y;
+    friend.person.object.visible = friend.cat.object.visible = this.met ? !this.alone : !match.view.get().gone;
+    friend.update(dt);
   }
 
   private shotAt(): number {
     const { phase, round } = this.view.get();
+    if (this.met) return this.mine.get() * STEP;
     if (phase === 'work') return this.stage * STEP + STEP / 2 - (this.tall ? 0.5 : 1.35);
-    return this.walk + (round + 1 === GAPS ? -1.2 : 1.2);
+    return this.walk + (round + 1 === this.total ? -1.2 : 1.2);
   }
 
   protected act(dt: number): void {
-    const before = this.walk;
-    this.walk = Math.min(this.goal, this.walk + dt * 5.8);
-    if (before < this.goal && this.walk === this.goal) {
-      this.person.play(this.view.get().phase === 'done' || this.view.get().round + 1 === GAPS ? 'cheer' : 'idle');
+    const gap = this.goal - this.walk;
+    const moving = Math.abs(gap) > 0.001;
+    this.walk += clamp(gap, -dt * BACKWARDS, dt * STRIDE);
+    if (moving && Math.abs(this.goal - this.walk) <= 0.001) {
+      this.person.play(this.met || this.view.get().phase === 'done' || this.view.get().round + 1 === this.total ? 'cheer' : 'idle');
       this.cat.play('sit');
     }
     const on = (x: number): number => {
       const from = x - Math.floor((x + LEDGE / 2) / STEP) * STEP;
       return from > LEDGE / 2 && from < STEP - LEDGE / 2 ? THICK : 0;
     };
-    const moving = this.walk < this.goal;
     this.person.object.position.set(this.walk, on(this.walk), 0.25);
-    this.person.object.rotation.y = damp(this.person.object.rotation.y, moving ? Math.PI / 2 : 0.75, 9, dt);
-    const pull = this.walk - STAND + SLED.x;
-    this.sled.position.set(pull, on(pull), SLED.z);
+    this.person.object.rotation.y = damp(this.person.object.rotation.y, !moving ? 0.75 : gap < 0 ? -Math.PI / 2 : Math.PI / 2, 9, dt);
+    this.pull = Math.max(this.pull, this.walk - STAND + SLED.x);
+    this.sled.position.set(this.pull, on(this.pull), SLED.z);
+    this.besideFriend(dt, on);
     this.heart.set(this.eye, 2, 0);
     const pet = this.walk - (moving ? 1.25 : 0.75);
     this.cat.object.position.set(damp(this.cat.object.position.x || pet, pet, 9, dt), 0, damp(this.cat.object.position.z, moving ? 0.25 : 0.95, 9, dt));
@@ -332,6 +432,7 @@ export class Bridge extends Workshop<Gap> {
   override dispose(): void {
     for (const { label } of this.boards) erase(label);
     this.unmeasure();
+    this.friend?.dispose();
     super.dispose();
   }
 }

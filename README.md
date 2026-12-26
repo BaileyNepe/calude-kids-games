@@ -4,7 +4,8 @@ A maths adventure for New Zealand children in Years 1 to 10, which is ages 5 to 
 The topics, and the year each question belongs to, follow the New Zealand curriculum.
 Explore 15 islands, each with its own shape and its own maths games.
 Talk to the islanders and learn from them, find hidden decorations for your cats, bring home new cats, buy clothes and light the lighthouse to reach the next island.
-Other players on the island can be seen, but players cannot chat with each other.
+Walk up to another player to build a bridge together or race each other, but players cannot chat.
+Zoom in and out with the mouse wheel, a trackpad or a pinch, on the islands and inside the houses.
 
 The first version of the game still works at `/classic.html`, and its notes are in [src/classic/README.md](src/classic/README.md).
 
@@ -240,6 +241,29 @@ Players inside a house are only seen by others in the same house.
 - The server gives each player a nickname such as "Sparkly Otter".
 - Every message is checked against fixed lists in `src/live/protocol.ts`, and anything else is dropped.
 - "See other players" in Settings turns the connection off.
+- "Let players ask you to play" in Settings turns invites off but keeps the other players.
+
+### Playing together
+
+Walk up to a player, or tap them, and press "Play with" to pick a game.
+They have 20 seconds to answer.
+A no, no answer and a player who is already in a game all look the same to the one who asked: "is busy just now".
+After a no, the same player cannot ask them again for a minute.
+
+| Game | How it works together |
+| --- | --- |
+| Snow Bridge | Each player builds from their own side until the 6 gaps are filled and they meet in the middle |
+| Dolphin Dash | Both race the same course, and right answers count for more than finishing first |
+
+Each player gets questions at their own level, so a Year 2 and a Year 8 can play each other.
+Both keep the coins, XP and cat they earn, whoever wins.
+If one leaves, the other can finish alone and still gets the prize.
+
+- `src/live/pairs.ts` holds the rules for asking, answering and leaving, and runs on the server.
+- `src/live/match.ts` is the match as one player's game sees it.
+- During a match the players only send numbers: how far along they are, how many they got right, and whether they have finished.
+- The server decides who finished first, and `raceWinner` in `src/games/dash/rules.ts` turns that and both players' answers into a result.
+- `src/games/partner.ts` draws the other player.
 
 ## How the maths works
 
@@ -298,8 +322,9 @@ src/
 │   ├── factory/    boxes.ts is the rules, factory.ts the 3D world
 │   ├── rounds.ts   What every game but dive, potion and dash shares: rounds, coins and scoring
 │   ├── workshop.ts The scene, camera and player that the last six share
+│   ├── partner.ts  The other player in a game for two
 │   └── challenge/  The lighthouse challenge
-├── live/           Messages, rooms and the client for other players   (unit tested)
+├── live/           Messages, rooms, matches and the client for other players   (unit tested)
 ├── server/         The web server
 ├── island/         The harbour, its houses and its islanders, plus the stage for prizes and characters
 ├── art/            Loads and recolours the models in public/art

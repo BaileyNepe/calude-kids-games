@@ -60,7 +60,7 @@ export class Stage {
   }
 
   private frame(now: number): void {
-    const raw = (now - this.last) / 1000;
+    const raw = Math.max(0, now - this.last) / 1000;
     this.last = now;
     if (this.paused) return;
     this.tuneResolution(raw);

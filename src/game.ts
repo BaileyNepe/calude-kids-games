@@ -27,6 +27,7 @@ import { Room } from './island/room';
 import { themeFor, type Theme } from './island/themes';
 import type { Walk } from './island/walk';
 import { Live } from './live/live';
+import type { Match, Winner } from './live/match';
 import { isLittle, LITTLE, placeAt } from './maths/learner';
 import { CAT_CATALOG, getCat, type Cat, type RewardResult } from './save/cats';
 import { findById, type FindSlot } from './save/finds';
@@ -41,6 +42,7 @@ export interface Prize extends RewardResult {
   clean: number;
   rounds: number;
   xp: number;
+  together?: { name: string; won: Winner } | undefined;
 }
 
 export type Screen =
@@ -78,6 +80,7 @@ export class Game {
   readonly save: SaveBox;
   readonly live = new Live();
   private moving = false;
+  private readonly zooms = { harbour: 1, house: 1 };
   private xpBefore = 0;
 
   constructor(readonly stage: Stage) {
@@ -87,6 +90,7 @@ export class Game {
     const wake = (): void => sound.wake();
     window.addEventListener('pointerdown', wake);
     window.addEventListener('keydown', wake);
+    this.live.onBegin = (match) => void this.playWith(match);
     document.addEventListener('visibilitychange', () => (document.hidden ? sound.sleep() : sound.wake()));
   }
 
@@ -126,21 +130,29 @@ export class Game {
     return outfit ? { ...cat, outfit } : cat;
   }
 
-  private async go(make: () => Screen & { world: World }): Promise<void> {
+  private async go(make: () => Screen & { world: World }, match: Match | null = null): Promise<void> {
     if (this.moving) return;
     this.moving = true;
     this.covered.set(true);
     this.panel.set(null);
     await wait(380);
+    this.keepZoom();
     const next = make();
     this.live.leave();
+    if (this.live.match !== match) this.live.part();
     this.stage.show(next.world);
     this.screen.set(next);
+    if (next.name === 'harbour' || next.name === 'house') next.world.startZoom(this.zooms[next.name]);
     this.meet();
     await frame();
     await frame();
     this.covered.set(false);
     this.moving = false;
+  }
+
+  private keepZoom(): void {
+    const now = this.screen.get();
+    if (now.name === 'harbour' || now.name === 'house') this.zooms[now.name] = now.world.zoomed;
   }
 
   private get cards(): Cat[] {
@@ -197,10 +209,10 @@ export class Game {
   private meet(): void {
     const now = this.screen.get();
     const { walking } = this;
-    const { others, character, wear, place } = this.save.get();
+    const { others, plays, character, wear, place } = this.save.get();
     if (!walking || !others) return;
     const { id: cat, outfit } = this.buddy;
-    this.live.enter({ who: character ?? LOOKS[0]!.id, wear, cat, place, ...(outfit && { outfit }), ...(now.name === 'house' && { house: now.world.house }), ...walking.spot }, walking.join(this.live));
+    this.live.enter({ who: character ?? LOOKS[0]!.id, wear, cat, place, ...(outfit && { outfit }), ...(plays && { plays: true as const }), ...(now.name === 'house' && { house: now.world.house }), ...walking.spot }, walking.join(this.live));
   }
 
   pickCharacter(): Promise<void> {
@@ -291,7 +303,14 @@ export class Game {
     return this.go(() => this.worldFor(game));
   }
 
-  private worldFor(game: GameName): Screen & { world: World } {
+  private playWith(match: Match): Promise<void> | void {
+    if (this.moving || !this.walking) return this.live.part();
+    sound.play('win');
+    this.xpBefore = this.save.get().xp;
+    return this.go(() => this.worldFor(match.game, match), match);
+  }
+
+  private worldFor(game: GameName, match?: Match): Screen & { world: World } {
     const { stage, save, look, buddy, theme } = this;
     const kit = { stage, save, look, buddy, theme };
     const start = <W extends { onDone: ((coins: number, clean: number, rounds: number) => void) | null }>(world: W): W => {
@@ -301,8 +320,8 @@ export class Game {
     switch (game) {
       case 'dive': return { name: game, world: start(new Dive(stage, save, buddy)) };
       case 'dash': {
-        const world = new Dash(stage, save, look, buddy, theme);
-        world.onDone = (coins, clean) => void this.finish(game, coins, clean, GATES);
+        const world = new Dash(stage, save, look, buddy, theme, match);
+        world.onDone = (coins, clean) => void this.finish(game, coins, clean, GATES, match && { name: match.friend.name, won: world.won });
         return { name: game, world };
       }
       case 'potion': {
@@ -314,7 +333,7 @@ export class Game {
       case 'market': return { name: game, world: start(new Market(stage, save, look, buddy, theme)) };
       case 'garden': return { name: game, world: start(new Garden(stage, save, look, buddy, theme)) };
       case 'post': return { name: game, world: start(new Post(kit)) };
-      case 'bridge': return { name: game, world: start(new Bridge(kit)) };
+      case 'bridge': return { name: game, world: this.bridge(new Bridge({ ...kit, match })) };
       case 'rocket': return { name: game, world: start(new Rocket(kit)) };
       case 'balance': return { name: game, world: start(new Balance(kit)) };
       case 'pyramid': return { name: game, world: start(new Pyramid(kit)) };
@@ -322,14 +341,20 @@ export class Game {
     }
   }
 
+  private bridge(world: Bridge): Bridge {
+    const { match } = world;
+    world.onDone = (coins, clean, rounds) => void this.finish('bridge', coins, clean, rounds, match && { name: match.friend.name, won: match.view.get().friend?.n ? 'both' : null });
+    return world;
+  }
+
   challenge(): Promise<void> {
     sound.play('tap');
     return this.go(() => ({ name: 'challenge', world: new Challenge(this.stage, this.save, this.look, this.buddy, this.theme) }));
   }
 
-  private async finish(game: GameName, earned: number, clean: number, rounds: number): Promise<void> {
+  private async finish(game: GameName, earned: number, clean: number, rounds: number, together?: Prize['together'] | null): Promise<void> {
     const reward = this.save.finish(game, earned, clean);
-    const prize: Prize = { ...reward, game, earned, clean, rounds, xp: this.save.get().xp - this.xpBefore };
+    const prize: Prize = { ...reward, game, earned, clean, rounds, xp: this.save.get().xp - this.xpBefore, ...(together && { together }) };
     await this.go(() => {
       const world = new Podium(this.stage, this.theme);
       world.showCat(this.withOutfit(prize.cat), true);
@@ -375,6 +400,13 @@ export class Game {
       this.live.stop();
       this.walking?.part();
     }
+    sound.play('tap');
+  }
+
+  setPlays(on: boolean): void {
+    this.save.change({ plays: on });
+    if (!on) this.live.reply(false);
+    this.meet();
     sound.play('tap');
   }
 

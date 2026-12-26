@@ -3,6 +3,7 @@ import { LOOKS } from '../art/looks';
 import { catShot } from '../art/portraits';
 import { useCell } from '../engine/cell';
 import type { Game, Prize } from '../game';
+import type { Winner } from '../live/match';
 import { sound } from '../engine/sound';
 import { holdAt, isFocused, isOn, isReady, onlyTopic, recordFor, setTopics, topicsOn, yearOf, YEARS } from '../maths/learner';
 import { SKILLS, STRANDS } from '../maths/skills';
@@ -16,6 +17,12 @@ import { Button, Photo, Sheet, XpBar } from './parts';
 
 const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 const AGAIN: Record<GameName, string> = { dive: 'Dive again', potion: 'Brew again', dash: 'Race again', stones: 'Hop again', market: 'Open the stall again', garden: 'Plant again', post: 'Post again', bridge: 'Build again', rocket: 'Launch again', balance: 'Balance again', pyramid: 'Build again', factory: 'Pack again' };
+
+const TOGETHER: Record<NonNullable<Winner>, (name: string, game: GameName) => string> = {
+  me: (name) => `You won the race with ${name}!`,
+  friend: (name) => `${name} won the race. Well swum!`,
+  both: (name, game) => (game === 'bridge' ? `You and ${name} built the bridge together!` : `You and ${name} tied!`),
+};
 
 export function Loading({ done, failed, onRetry }: { done: number; failed: boolean; onRetry: () => void }): ReactNode {
   return (
@@ -107,13 +114,14 @@ export function Earned({ save, xp }: { save: Save; xp: number }): ReactNode {
 }
 
 export function PrizeScreen({ game, prize }: { game: Game; prize: Prize }): ReactNode {
-  const { cat, isNew, coins, earned, clean, rounds, xp } = prize;
+  const { cat, isNew, coins, earned, clean, rounds, xp, together } = prize;
   const rarity = RARITY_STYLE[cat.rarity];
   const save = useCell(game.save);
   const { buddy } = save;
   const state = lighthouseState(save);
   return (
     <section className="side-panel card prize" aria-label="Your prize">
+      {together?.won && <p className="with-friend"><Icon.pals />{TOGETHER[together.won](together.name, prize.game)}</p>}
       <h2>{isNew ? `${cat.name} came home with you!` : `${cat.name} says hello again!`}</h2>
       <span className="rarity" style={{ background: hex(rarity.colour) }}>{rarity.label} cat</span>
       <p>{isNew ? cat.description : `You already have ${cat.name}, so here are ${coins} extra coins.`}</p>
@@ -257,6 +265,7 @@ export function Settings({ game }: { game: Game }): ReactNode {
       <Switch on={save.music} name="Music" onChange={(on) => game.setSound({ music: on })} />
       <Switch on={save.readAloud} name="Read questions aloud" onChange={(on) => game.setSound({ readAloud: on })} />
       <Switch on={save.others} name="See other players" note="They only see your character, clothes and cat. Nobody can type or talk." onChange={(on) => game.setOthers(on)} />
+      {save.others && <Switch on={save.plays} name="Let players ask you to play" note="They can ask you to join Snow Bridge or a Dolphin Dash race. You can always say no." onChange={(on) => game.setPlays(on)} />}
       <div className="field">
         <b>Question level</b>
         <small>{fixed === null ? `Automatic. It follows how you play, and is now at Year ${learner.stage}.` : `Held at Year ${fixed}. It will not change as you play.`}</small>

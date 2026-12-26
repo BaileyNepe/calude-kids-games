@@ -32,6 +32,7 @@ export interface Save {
   music: boolean;
   readAloud: boolean;
   others: boolean;
+  plays: boolean;
   finished: Record<GameName, number>;
   best: Record<GameName, number>;
 }
@@ -76,6 +77,7 @@ export const freshSave = (): Save => ({
   music: true,
   readAloud: false,
   others: true,
+  plays: true,
   finished: counts(),
   best: counts(),
 });
@@ -187,6 +189,7 @@ export function readSave(shelf: Shelf): Save {
       music: flag(raw.music, true),
       readAloud: flag(raw.readAloud, false),
       others: flag(raw.others, true),
+      plays: flag(raw.plays, true),
       finished: counts(raw.finished),
       best: counts(raw.best),
     };

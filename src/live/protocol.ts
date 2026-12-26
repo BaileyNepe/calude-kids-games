@@ -33,6 +33,20 @@ export const ACTS: readonly Act[] = [
 ];
 export const actById = (id: string): Act | undefined => ACTS.find((a) => a.id === id);
 
+export const DUOS = ['bridge', 'dash'] as const;
+export type Duo = (typeof DUOS)[number];
+
+export interface Mark {
+  at: number;
+  x: number;
+  y: number;
+  n: number;
+  clean: number;
+  mended: number;
+  stars: number;
+  over: boolean;
+}
+
 export interface Spot {
   x: number;
   z: number;
@@ -46,6 +60,7 @@ export interface Card extends Spot {
   place: number;
   outfit?: Outfit;
   house?: House;
+  plays?: true;
 }
 
 export interface Player extends Card {
@@ -53,7 +68,16 @@ export interface Player extends Card {
   name: string;
 }
 
-export type FromPlayer = ({ t: 'hi' } & Card) | ({ t: 'at' } & Spot) | { t: 'do'; act: string } | { t: 'pet'; id: number } | { t: 'away' };
+export type FromPlayer =
+  | ({ t: 'hi' } & Card)
+  | ({ t: 'at' } & Spot)
+  | { t: 'do'; act: string }
+  | { t: 'pet'; id: number }
+  | { t: 'away' }
+  | { t: 'ask'; id: number; game: Duo }
+  | { t: 'reply'; yes: boolean }
+  | { t: 'mark'; mark: Mark }
+  | { t: 'quit' };
 
 export type FromServer =
   | { t: 'room'; me: { id: number; name: string }; all: Player[] }
@@ -61,7 +85,13 @@ export type FromServer =
   | { t: 'out'; id: number }
   | { t: 'at'; list: [id: number, x: number, z: number, turn: number][] }
   | { t: 'do'; id: number; act: string }
-  | { t: 'pet'; id: number; by: number };
+  | { t: 'pet'; id: number; by: number }
+  | { t: 'asked'; id: number; game: Duo }
+  | { t: 'unasked' }
+  | { t: 'begin'; game: Duo; seed: number; friend: Player }
+  | { t: 'mark'; mark: Mark }
+  | { t: 'first'; id: number }
+  | { t: 'gone' };
 
 const tidy = (n: number): number => Math.round(n * 100) / 100;
 
@@ -70,6 +100,17 @@ function readSpot(raw: Record<string, unknown>): Spot | null {
   if (typeof x !== 'number' || typeof z !== 'number' || typeof turn !== 'number') return null;
   if (!(Math.abs(x) <= EDGE && Math.abs(z) <= EDGE && Math.abs(turn) < 1e4)) return null;
   return { x: tidy(x), z: tidy(z), turn: tidy(Math.atan2(Math.sin(turn), Math.cos(turn))) };
+}
+
+const within = (v: unknown, most: number): v is number => typeof v === 'number' && Math.abs(v) <= most;
+const upTo = (v: unknown, most: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= most;
+
+function readMark(raw: unknown): Mark | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { at, x, y, n, clean, mended, stars, over } = raw as Record<string, unknown>;
+  if (!within(at, 1000) || !within(x, 100) || !within(y, 100)) return null;
+  if (!upTo(n, 20) || !upTo(clean, 20) || !upTo(mended, 20) || !upTo(stars, 200) || typeof over !== 'boolean') return null;
+  return { at: tidy(at), x: tidy(x), y: tidy(y), n, clean, mended, stars, over };
 }
 
 export function readMessage(text: string): FromPlayer | null {
@@ -82,6 +123,16 @@ export function readMessage(text: string): FromPlayer | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const said = raw as Record<string, unknown>;
   if (said.t === 'away') return { t: 'away' };
+  if (said.t === 'quit') return { t: 'quit' };
+  if (said.t === 'reply') return typeof said.yes === 'boolean' ? { t: 'reply', yes: said.yes } : null;
+  if (said.t === 'ask') {
+    const game = DUOS.find((d) => d === said.game);
+    return game && Number.isSafeInteger(said.id) ? { t: 'ask', id: said.id as number, game } : null;
+  }
+  if (said.t === 'mark') {
+    const mark = readMark(said.mark);
+    return mark && { t: 'mark', mark };
+  }
   if (said.t === 'do') return typeof said.act === 'string' && actById(said.act) ? { t: 'do', act: said.act } : null;
   if (said.t === 'pet') return Number.isSafeInteger(said.id) ? { t: 'pet', id: said.id as number } : null;
   const spot = readSpot(said);
@@ -93,5 +144,5 @@ export function readMessage(text: string): FromPlayer | null {
   if (typeof place !== 'number' || !Number.isInteger(place) || place < 1 || place > MAX_LEVEL) return null;
   if (typeof who !== 'string' || !LOOKS.some((l) => l.id === who) || typeof cat !== 'string' || !getCat(cat)) return null;
   const outfit = knownOutfit(said.outfit);
-  return { t: 'hi', ...spot, who, cat, place, wear: knownWear(said.wear), ...(Object.keys(outfit).length > 0 && { outfit }), ...(house && { house }) };
+  return { t: 'hi', ...spot, who, cat, place, wear: knownWear(said.wear), ...(Object.keys(outfit).length > 0 && { outfit }), ...(house && { house }), ...(said.plays === true && { plays: true as const }) };
 }

@@ -9,6 +9,7 @@ import { Icon } from './icons';
 import { Button, useReadAloud } from './parts';
 import { Leave, Order, spokenOrder, Tally } from './play';
 import { QuestionCard } from './question';
+import { Racing } from './together';
 
 export function DashScreen({ world, save, onLeave }: { world: Dash; save: SaveBox; onLeave: () => void }): ReactNode {
   const v = useCell(world.view);
@@ -20,12 +21,14 @@ export function DashScreen({ world, save, onLeave }: { world: Dash; save: SaveBo
     const busy = v.phase === 'card';
     world.input.enabled = !busy;
   }, [world, v.phase]);
-  const over = v.phase === 'finale' || v.phase === 'done';
+  const over = v.phase === 'finale' || v.phase === 'wait' || v.phase === 'done';
+  const { match } = world;
+  const passed = v.passed + (v.phase === 'run' && v.right ? 1 : 0);
   return (
     <>
       <div className="top-bar">
         {over ? <span /> : <Leave onLeave={onLeave} />}
-        <Tally count={v.passed + (v.phase === 'run' && v.right ? 1 : 0)} total={GATES} coins={v.coins} name="gates passed" />
+        {match ? <Racing match={match} mine={passed} total={GATES} coins={v.coins} /> : <Tally count={passed} total={GATES} coins={v.coins} name="gates passed" />}
       </div>
       {gates && question && (
         <Order
@@ -39,7 +42,9 @@ export function DashScreen({ world, save, onLeave }: { world: Dash; save: SaveBo
       {v.phase === 'run' && v.passed === 0 && !v.message && (
         <p className="cheer tip-line"><span className="for-mouse">Arrow keys to steer. Space to leap.</span><span className="for-touch">Arrows to steer. Leap over the poles.</span></p>
       )}
-      {over && <div className="finale quick"><h1>You made it!</h1></div>}
+      {v.phase === 'ready' && <div className={v.message.length > 1 ? 'finale count wordy' : 'finale count'} key={v.message} aria-live="polite"><h1>{v.message}</h1></div>}
+      {over && <div className="finale quick"><h1>You made it!</h1>{v.phase === 'wait' && match && <p>{match.friend.name} is still racing</p>}</div>}
+      {v.phase === 'wait' && <div className="controls potion"><Button tone="teal" big onClick={() => { sound.play('tap'); world.carryOn(); }}>Don’t wait</Button></div>}
       {(v.phase === 'run' || v.phase === 'ask' || v.phase === 'leap') && (
         <div className="controls dive">
           <div className="steer">

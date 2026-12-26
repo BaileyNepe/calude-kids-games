@@ -64,6 +64,7 @@ function roamingSpots({ floor, start }: Land, count: number): [number, number][]
 }
 
 const MOST_LIFT = 0.66;
+const [RISE, STEEPEST] = [0.3, 1.25];
 
 export class Harbour extends Walk {
   private readonly light;
@@ -77,6 +78,7 @@ export class Harbour extends Walk {
   private readonly cauldron: THREE.Vector3 | null = null;
   private readonly dolphin = new Fish('dolphin', PAINTS.dolphin[0]!, 2);
   private readonly leaps: THREE.Vector2[];
+  protected readonly zooms = [0.45, 2.4] as const;
   private pitch = 0.2;
   private far = 6.4;
   private lift = 0;
@@ -200,9 +202,13 @@ export class Harbour extends Walk {
     return wide;
   }
 
+  private get slope(): number {
+    return this.partner ? this.pitch : Math.min(STEEPEST, this.pitch + Math.max(0, this.zoom - 1) * RISE);
+  }
+
   private over(wide: number): number {
     for (let lift = 0; lift < MOST_LIFT; lift += 0.06) {
-      const ray = this.ray(this.yaw, this.pitch + lift);
+      const ray = this.ray(this.yaw, this.slope + lift);
       let free = true;
       for (let t = 1; free && t <= wide; t += 0.6) free = this.look.y + ray.y * t > this.isle.height(this.look.x + ray.x * t, this.look.z + ray.z * t) + 0.4;
       if (free) return lift;
@@ -245,11 +251,12 @@ export class Harbour extends Walk {
     target.y += CHEST;
     this.look.lerp(target, 1 - Math.exp((partner ? -5 : -9) * dt));
     this.stepAside(dt);
-    const wide = partner ? this.standOff : this.camera.aspect < 1 ? 8.6 : 6.6;
+    const wide = partner ? this.standOff : (this.camera.aspect < 1 ? 8.6 : 6.6) * this.zoom;
     this.lift = damp(this.lift, this.over(wide), 4, dt);
-    const ray = this.ray(this.yaw, this.pitch + this.lift);
+    const ray = this.ray(this.yaw, this.slope + this.lift);
     const clear = this.clearance(this.look, ray, wide);
-    this.far = clear < this.far ? damp(this.far, clear, partner ? 5 : 18, dt) : damp(this.far, clear, 3, dt);
+    const widening = !partner && this.zoomed - this.zoom > 0.01;
+    this.far = clear < this.far ? damp(this.far, clear, partner ? 5 : 18, dt) : damp(this.far, clear, widening ? 14 : 3, dt);
     this.camera.position.copy(this.look).addScaledVector(ray, this.far);
     this.camera.position.y = Math.max(this.camera.position.y, 0.35);
     this.camera.lookAt(this.look);

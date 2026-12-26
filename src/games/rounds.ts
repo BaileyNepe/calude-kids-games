@@ -59,6 +59,14 @@ export abstract class Rounds<P extends Puzzle> implements World {
   abstract resize(w: number, h: number): void;
   abstract dispose(): void;
 
+  protected isLast(round: number): boolean {
+    return round + 1 === this.total;
+  }
+
+  protected get played(): number {
+    return this.total;
+  }
+
   protected begin(round: number): void {
     const { learner } = this.save.get();
     const open = openIn(learner, this.levels);
@@ -91,16 +99,23 @@ export abstract class Rounds<P extends Puzzle> implements World {
 
   private cheer(clean: boolean, message: string): void {
     const { coins, clean: before, round } = this.view.get();
-    const last = round + 1 === this.total;
+    const last = this.isLast(round);
     sound.play('right');
     this.view.patch({ phase: 'cheer', question: null, message, right: true, coins: coins + (clean ? CLEAN_COINS : OTHER_COINS), clean: before + (clean ? 1 : 0) });
     this.celebrate(last);
-    this.after(this.pause, () => {
-      if (!last) return this.begin(round + 1);
-      this.view.patch({ phase: 'done', message: '' });
-      sound.play('win');
-      this.after(2.2, () => this.onDone?.(this.view.get().coins, this.view.get().clean, this.total));
-    });
+    this.after(this.pause, () => (this.isLast(round) ? this.wrapUp() : this.begin(round + 1)));
+  }
+
+  protected stopEarly(message: string): void {
+    if (this.view.get().phase !== 'work') return;
+    this.view.patch({ phase: 'cheer', puzzle: null, question: null, message, right: true });
+    this.after(this.pause, () => this.wrapUp());
+  }
+
+  private wrapUp(): void {
+    this.view.patch({ phase: 'done', message: '' });
+    sound.play('win');
+    this.after(2.2, () => this.onDone?.(this.view.get().coins, this.view.get().clean, this.played));
   }
 
   protected after(seconds: number, then: () => void): void {

@@ -1,5 +1,6 @@
 import { Cell } from '../engine/cell';
-import { LIVE_PATH, type Card, type FromPlayer, type FromServer, type Player, type Spot } from './protocol';
+import { Match } from './match';
+import { LIVE_PATH, type Card, type Duo, type FromPlayer, type FromServer, type Player, type Spot } from './protocol';
 
 export interface LiveView {
   me: string | null;
@@ -13,6 +14,14 @@ export interface Watcher {
   move(id: number, spot: Spot): void;
   act(id: number, act: string): void;
   pet(id: number, by: number): void;
+  busy(name: string): void;
+}
+
+export interface Invite {
+  way: 'out' | 'in';
+  id: number;
+  name: string;
+  game: Duo;
 }
 
 const SEND_GAP = 125;
@@ -26,7 +35,10 @@ function address(): string | null {
 
 export class Live {
   readonly view = new Cell<LiveView>({ me: null, others: 0 });
+  readonly invite = new Cell<Invite | null>(null);
   readonly players = new Map<number, Player>();
+  onBegin: ((match: Match) => void) | null = null;
+  match: Match | null = null;
   myId = 0;
   private readonly url = address();
   private socket: WebSocket | null = null;
@@ -53,12 +65,14 @@ export class Live {
 
   leave(): void {
     this.card = this.watcher = null;
+    this.invite.set(null);
     clearTimeout(this.retry);
     this.say({ t: 'away' });
     this.forget();
   }
 
   stop(): void {
+    this.part();
     this.leave();
     const { socket } = this;
     this.socket = null;
@@ -84,6 +98,26 @@ export class Live {
     if (this.card) this.say({ t: 'pet', id });
   }
 
+  ask(id: number, game: Duo): void {
+    const name = this.players.get(id)?.name;
+    if (!this.card || !name || this.invite.get()) return;
+    this.invite.set({ way: 'out', id, name, game });
+    this.say({ t: 'ask', id, game });
+  }
+
+  reply(yes: boolean): void {
+    const invite = this.invite.get();
+    if (!invite) return;
+    this.say({ t: 'reply', yes });
+    if (!yes) this.invite.set(null);
+  }
+
+  part(): void {
+    if (!this.match) return;
+    this.match = null;
+    this.say({ t: 'quit' });
+  }
+
   private say(message: FromPlayer): void {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
   }
@@ -103,6 +137,9 @@ export class Live {
     socket.onclose = () => {
       if (this.socket !== socket) return;
       this.socket = null;
+      this.match?.lose();
+      this.match = null;
+      this.invite.set(null);
       this.forget();
       this.watcher?.room([]);
       this.retry = window.setTimeout(() => this.greet(), Math.min(60_000, 2000 * 2 ** this.tries++));
@@ -114,8 +151,29 @@ export class Live {
     this.view.set({ me: null, others: 0 });
   }
 
+  private pairUp(message: FromServer): boolean {
+    if (message.t === 'mark') this.match?.hear(message.mark);
+    else if (message.t === 'first') this.match?.finished(message.id === this.myId ? 'me' : 'friend');
+    else if (message.t === 'gone') {
+      this.match?.lose();
+      this.match = null;
+    } else if (message.t === 'begin') {
+      this.invite.set(null);
+      this.match = new Match(message.game, message.seed, message.friend, (said) => this.say(said));
+      this.onBegin?.(this.match);
+    } else if (message.t === 'asked') {
+      const name = this.players.get(message.id)?.name;
+      if (name) this.invite.set({ way: 'in', id: message.id, name, game: message.game });
+    } else if (message.t === 'unasked') {
+      const invite = this.invite.get();
+      this.invite.set(null);
+      if (invite?.way === 'out') this.watcher?.busy(invite.name);
+    } else return false;
+    return true;
+  }
+
   private hear(message: FromServer): void {
-    if (!this.watcher) return;
+    if (this.pairUp(message) || !this.watcher) return;
     if (message.t === 'room') {
       this.myId = message.me.id;
       this.players.clear();
@@ -130,7 +188,7 @@ export class Live {
       this.watcher.depart(message.id);
     } else if (message.t === 'at') for (const [id, x, z, turn] of message.list) this.watcher.move(id, { x, z, turn });
     else if (message.t === 'do') this.watcher.act(message.id, message.act);
-    else this.watcher.pet(message.id, message.by);
+    else if (message.t === 'pet') this.watcher.pet(message.id, message.by);
     if (this.view.get().others !== this.players.size) this.view.patch({ others: this.players.size });
   }
 }

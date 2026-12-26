@@ -6,7 +6,7 @@ import { Person } from '../art/people';
 import { assemble, type Placement } from '../art/places';
 import { dressed, SLOTS, wearFor, type Wear } from '../art/wear';
 import { daylight } from '../engine/light';
-import { clamp, damp, makeRng, range } from '../engine/math';
+import { clamp, damp, lerp, makeRng, range } from '../engine/math';
 import type { Stage } from '../engine/stage';
 import type { Cat as CatCard } from '../save/cats';
 import type { Way } from './doors';
@@ -105,6 +105,7 @@ export class Room extends Walk {
   private readonly light;
   private readonly models: Person[] = [];
   private mirror: Reflector | null = null;
+  protected readonly zooms = [0.45, 1.3] as const;
   private pitch = 0.44;
   private puff = 0;
   private brew: THREE.Vector3 | null = null;
@@ -189,11 +190,12 @@ export class Room extends Walk {
 
   protected follow(dt: number): void {
     const spread = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect;
-    const far = clamp((SIDE + 0.5) / spread, 9.4, 12.5);
+    const far = clamp((SIDE + 0.5) / spread, 9.4, 12.5) * this.zoom;
     const hidden = Math.max(0, SIDE + 0.7 - far * spread);
     this.look.x = damp(this.look.x, clamp(this.at.x / 2.6, -1, 1) * hidden, 5, dt);
     this.look.y = 1;
-    this.look.z = damp(this.look.z, this.at.z * 0.45 - 0.4, 5, dt);
+    const close = clamp((1 - this.zoom) * 2, 0, 1);
+    this.look.z = damp(this.look.z, lerp(this.at.z * 0.45 - 0.4, this.at.z, close), 5, dt);
     this.camera.position.set(
       this.look.x + Math.sin(this.yaw) * Math.cos(this.pitch) * far,
       this.look.y + Math.sin(this.pitch) * far,

@@ -24,23 +24,32 @@ export interface Friend {
   name: string;
 }
 
+export interface Pal {
+  id: number;
+  name: string;
+}
+
 export interface WalkView {
   near: Door | null;
   friend: Friend | null;
   chat: Friend | null;
   cat: string | null;
   owner: string | null;
-  news: string | null;
+  news: { text: string; cat: boolean } | null;
+  player: Pal | null;
+  choosing: Pal | null;
   cover: string | null;
   prize: string | null;
 }
 
 const BELOW_BAR = 112;
+const ZOOMING = 9;
+const BESIDE = 2.4;
 
 export abstract class Walk implements World {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(46, 1, 0.1, 900);
-  readonly view = new Cell<WalkView>({ near: null, friend: null, chat: null, cat: null, owner: null, news: null, cover: null, prize: null });
+  readonly view = new Cell<WalkView>({ near: null, friend: null, chat: null, cat: null, owner: null, news: null, player: null, choosing: null, cover: null, prize: null });
   readonly input: Input;
   readonly signs: { id: Door; x: number; y: number; shown: boolean; edge: 'left' | 'right' | null; far: number }[];
   onEnter: ((door: Door) => void) | null = null;
@@ -59,6 +68,9 @@ export abstract class Walk implements World {
   protected steer = 0.75;
   protected grab = 3.4;
   protected pinned = 0.32;
+  protected abstract readonly zooms: readonly [near: number, far: number];
+  protected zoom = 1;
+  private zoomTo = 1;
   private facing: number;
   private speed = 0;
   private walkTo: THREE.Vector2 | null = null;
@@ -89,10 +101,23 @@ export abstract class Walk implements World {
     this.input.onDrag = (dx, dy) => this.turn(dx, dy);
     this.input.onTap = (tx, ty) => this.tap(tx, ty);
     this.input.onAction = () => this.act();
+    this.input.onZoom = (by) => (this.zoomTo = this.within(this.zoomTo * by));
   }
 
   protected abstract turn(dx: number, dy: number): void;
   protected abstract follow(dt: number, time: number): void;
+
+  private within(zoom: number): number {
+    return clamp(zoom, ...this.zooms);
+  }
+
+  get zoomed(): number {
+    return this.zoomTo;
+  }
+
+  startZoom(zoom: number): void {
+    this.zoom = this.zoomTo = this.within(zoom);
+  }
 
   protected addLocal(local: Local): void {
     this.folk.push(local);
@@ -133,8 +158,9 @@ export abstract class Walk implements World {
         const mine = id === live.myId;
         this.fuss(mine ? this.cats[0] : this.others.here.get(id)?.stroller);
         const friend = live.players.get(by)?.name;
-        if (mine && friend && this.cats[0]) this.tell(`${friend} petted ${this.cats[0].card.name}`);
+        if (mine && friend && this.cats[0]) this.tell(`${friend} petted ${this.cats[0].card.name}`, true);
       },
+      busy: (name) => this.tell(`${name} is busy just now. Try again later.`, false),
     };
   }
 
@@ -150,9 +176,9 @@ export abstract class Walk implements World {
     sound.play('pop');
   }
 
-  private tell(news: string): void {
+  private tell(text: string, cat: boolean): void {
     this.newsLeft = 4;
-    this.view.patch({ news });
+    this.view.patch({ news: { text, cat } });
   }
 
   tips(post: Post): string[] {
@@ -195,6 +221,20 @@ export abstract class Walk implements World {
     else if (cover) this.search();
     else if (friend) this.talk();
     else this.petNearest();
+  }
+
+  choose(choosing: Pal | null): void {
+    if (choosing && !this.input.enabled) return;
+    this.view.patch({ choosing });
+  }
+
+  private playmate(): Pal | null {
+    const one = [...this.others.here.values()]
+      .filter(({ player }) => player.plays)
+      .map(({ player: { id, name }, at }) => ({ id, name, far: at.distanceTo(this.at) }))
+      .filter(({ far }) => far < BESIDE)
+      .sort((a, b) => a.far - b.far)[0];
+    return one ? { id: one.id, name: one.name } : null;
   }
 
   petNearest(): void {
@@ -277,6 +317,15 @@ export abstract class Walk implements World {
         return;
       }
       const met = this.folk.find(({ touch }) => touch.containsPoint(spot));
+      const other = [...this.others.here.values()].find(({ at }) => Math.abs(spot.y - at.y - 0.9) < 0.9 && Math.hypot(spot.x - at.x, spot.z - at.z) < 0.45);
+      if (other?.player.plays) {
+        const { id, name } = other.player;
+        if (other.at.distanceTo(this.at) < BESIDE) return this.choose({ id, name });
+        const way = new THREE.Vector2(this.at.x - other.at.x, this.at.z - other.at.z).setLength(1.3);
+        this.walkTo = way.add(new THREE.Vector2(other.at.x, other.at.z));
+        this.stuck = 0;
+        return;
+      }
       if (met) {
         if (met === this.neighbour()) return this.talk(met);
         const way = new THREE.Vector2(this.at.x - met.at.x, this.at.z - met.at.z).setLength(1.3);
@@ -356,8 +405,10 @@ export abstract class Walk implements World {
     const one = this.neighbour();
     const friend = one ? this.card(one) : null;
     const cat = pal?.card.id ?? null;
+    const player = this.playmate();
+    const choosing = old.choosing && this.others.here.has(old.choosing.id) && this.others.here.get(old.choosing.id)!.at.distanceTo(this.at) < BESIDE * 2 ? old.choosing : null;
     const cover = old.prize === null ? (this.searching()?.cover ?? null) : null;
-    if (old.near !== near || old.cat !== cat || old.owner !== owner || old.cover !== cover || old.friend?.id !== friend?.id) this.view.patch({ near, friend, cat, owner, cover });
+    if (old.near !== near || old.cat !== cat || old.owner !== owner || old.cover !== cover || old.friend?.id !== friend?.id || old.player?.id !== player?.id || old.choosing !== choosing) this.view.patch({ near, friend, cat, owner, cover, player, choosing });
   }
 
   private pinSigns(): void {
@@ -386,6 +437,7 @@ export abstract class Walk implements World {
   update(dt: number, time: number): void {
     breeze.uBreeze.value = time;
     this.move(dt);
+    this.zoom = damp(this.zoom, this.zoomTo, ZOOMING, dt);
     this.follow(dt, time);
     for (const one of this.cats) one.update(dt, this.at, this.facing);
     for (const one of this.folk) one.update(dt, this.at, one === this.partner);
